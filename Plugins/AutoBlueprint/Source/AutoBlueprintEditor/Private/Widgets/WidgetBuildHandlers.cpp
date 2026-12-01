@@ -23,6 +23,19 @@
 #include "Components/SizeBoxSlot.h"
 #include "Components/ScaleBoxSlot.h"
 #include "Components/SlateWrapperTypes.h"
+#include "Components/ScrollBox.h"
+#include "Components/WrapBox.h"
+#include "Components/UniformGridPanel.h"
+#include "Components/StackBox.h"
+#include "Components/WidgetSwitcher.h"
+#include "Components/SafeZone.h"
+#include "Components/ScrollBoxSlot.h"
+#include "Components/WrapBoxSlot.h"
+#include "Components/GridSlot.h"
+#include "Components/UniformGridSlot.h"
+#include "Components/StackBoxSlot.h"
+#include "Components/WidgetSwitcherSlot.h"
+#include "Components/SafeZoneSlot.h"
 #include "Layout/LayoutSpec.h"
 #include "Layout/Margin.h"
 #include "Fonts/SlateFontInfo.h"
@@ -48,6 +61,11 @@ namespace AutoBlueprint
 		{
 			return FMargin(static_cast<float>(Value.Elements[0].Number), static_cast<float>(Value.Elements[1].Number),
 				static_cast<float>(Value.Elements[2].Number), static_cast<float>(Value.Elements[3].Number));
+		}
+
+		EOrientation Orientation(const FLayoutValue& Properties)
+		{
+			return Field(Properties, TEXT("orientation")).String == TEXT("Horizontal") ? Orient_Horizontal : Orient_Vertical;
 		}
 
 		FLinearColor Color(const FLayoutValue& Value)
@@ -357,5 +375,119 @@ namespace AutoBlueprint
 		// Native ScaleBox has no padding; preflight rejects nonzero padding instead of ignoring it.
 		WidgetBuildValues::ApplyAlignment(*ScaleSlot, Values);
 		return true;
+	}
+
+	void ApplyScrollBoxProperties(UWidget& Widget, const FLayoutNode& Node, const FResolvedResources& Resources)
+	{
+		UScrollBox& Scroll = *CastChecked<UScrollBox>(&Widget);
+		const FString& Visibility = WidgetBuildValues::Field(Node.Properties, TEXT("scrollbar_visibility")).String;
+
+		Scroll.SetOrientation(WidgetBuildValues::Orientation(Node.Properties));
+		Scroll.SetScrollBarVisibility(Visibility == TEXT("Hidden") ? ESlateVisibility::Hidden
+			: Visibility == TEXT("Collapsed") ? ESlateVisibility::Collapsed : ESlateVisibility::Visible);
+	}
+
+	void ApplyWrapBoxProperties(UWidget& Widget, const FLayoutNode& Node, const FResolvedResources& Resources)
+	{
+		UWrapBox& Wrap = *CastChecked<UWrapBox>(&Widget);
+		const TSharedPtr<FLayoutValue>* Size = Node.Properties.Fields.Find(TEXT("wrap_size"));
+
+		Wrap.SetOrientation(WidgetBuildValues::Orientation(Node.Properties));
+		Wrap.SetInnerSlotPadding(WidgetBuildValues::Vector(WidgetBuildValues::Field(Node.Properties, TEXT("inner_slot_padding"))));
+		Wrap.SetExplicitWrapSize(Size != nullptr);
+
+		if (Size)
+		{
+			Wrap.SetWrapSize(static_cast<float>((*Size)->Number));
+		}
+	}
+
+	void ApplyUniformGridPanelProperties(UWidget& Widget, const FLayoutNode& Node, const FResolvedResources& Resources)
+	{
+		UUniformGridPanel& Grid = *CastChecked<UUniformGridPanel>(&Widget);
+
+		Grid.SetMinDesiredSlotWidth(static_cast<float>(WidgetBuildValues::Field(Node.Properties, TEXT("min_slot_width")).Number));
+		Grid.SetMinDesiredSlotHeight(static_cast<float>(WidgetBuildValues::Field(Node.Properties, TEXT("min_slot_height")).Number));
+		Grid.SetSlotPadding(WidgetBuildValues::Margin(WidgetBuildValues::Field(Node.Properties, TEXT("slot_padding"))));
+	}
+
+	void ApplyStackBoxProperties(UWidget& Widget, const FLayoutNode& Node, const FResolvedResources& Resources)
+	{
+		CastChecked<UStackBox>(&Widget)->SetOrientation(WidgetBuildValues::Orientation(Node.Properties));
+	}
+
+	void ApplySwitcherPage(UWidget& Widget, const FLayoutNode& Node)
+	{
+		const TSharedPtr<FLayoutValue>* Index = Node.Properties.Fields.Find(TEXT("active_index"));
+
+		if (Index)
+		{
+			CastChecked<UWidgetSwitcher>(&Widget)->SetActiveWidgetIndex(static_cast<int32>((*Index)->Number));
+		}
+	}
+
+	void ApplySafeZoneProperties(UWidget& Widget, const FLayoutNode& Node, const FResolvedResources& Resources)
+	{
+		CastChecked<USafeZone>(&Widget)->SetSidesToPad(
+			WidgetBuildValues::Field(Node.Properties, TEXT("pad_left")).bBoolean,
+			WidgetBuildValues::Field(Node.Properties, TEXT("pad_right")).bBoolean,
+			WidgetBuildValues::Field(Node.Properties, TEXT("pad_top")).bBoolean,
+			WidgetBuildValues::Field(Node.Properties, TEXT("pad_bottom")).bBoolean);
+	}
+
+	bool ApplyGridChildSlot(UPanelSlot& Slot, const FLayoutValue& Values)
+	{
+		if (!WidgetBuildValues::ApplyPaddedSlot<UGridSlot>(Slot, Values))
+		{
+			return false;
+		}
+
+		UGridSlot& Grid = *CastChecked<UGridSlot>(&Slot);
+
+		Grid.SetRow(static_cast<int32>(WidgetBuildValues::Field(Values, TEXT("row")).Number));
+		Grid.SetColumn(static_cast<int32>(WidgetBuildValues::Field(Values, TEXT("column")).Number));
+		Grid.SetRowSpan(static_cast<int32>(WidgetBuildValues::Field(Values, TEXT("row_span")).Number));
+		Grid.SetColumnSpan(static_cast<int32>(WidgetBuildValues::Field(Values, TEXT("column_span")).Number));
+		return true;
+	}
+
+	bool ApplyUniformGridChildSlot(UPanelSlot& Slot, const FLayoutValue& Values)
+	{
+		UUniformGridSlot* Grid = Cast<UUniformGridSlot>(&Slot);
+
+		if (!Grid)
+		{
+			return false;
+		}
+
+		Grid->SetRow(static_cast<int32>(WidgetBuildValues::Field(Values, TEXT("row")).Number));
+		Grid->SetColumn(static_cast<int32>(WidgetBuildValues::Field(Values, TEXT("column")).Number));
+		WidgetBuildValues::ApplyAlignment(*Grid, Values);
+		return true;
+	}
+
+	bool ApplyScrollBoxChildSlot(UPanelSlot& Slot, const FLayoutValue& Values)
+	{
+		return WidgetBuildValues::ApplyPaddedSlot<UScrollBoxSlot>(Slot, Values);
+	}
+
+	bool ApplyWrapBoxChildSlot(UPanelSlot& Slot, const FLayoutValue& Values)
+	{
+		return WidgetBuildValues::ApplyPaddedSlot<UWrapBoxSlot>(Slot, Values);
+	}
+
+	bool ApplyWidgetSwitcherChildSlot(UPanelSlot& Slot, const FLayoutValue& Values)
+	{
+		return WidgetBuildValues::ApplyPaddedSlot<UWidgetSwitcherSlot>(Slot, Values);
+	}
+
+	bool ApplySafeZoneChildSlot(UPanelSlot& Slot, const FLayoutValue& Values)
+	{
+		return WidgetBuildValues::ApplyPaddedSlot<USafeZoneSlot>(Slot, Values);
+	}
+
+	bool ApplyStackBoxChildSlot(UPanelSlot& Slot, const FLayoutValue& Values)
+	{
+		return WidgetBuildValues::ApplyBoxSlot<UStackBoxSlot>(Slot, Values);
 	}
 }

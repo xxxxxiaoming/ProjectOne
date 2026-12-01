@@ -104,6 +104,11 @@ namespace AutoBlueprint
 				}
 			}
 
+			if (Type->AfterChildren)
+			{
+				Type->AfterChildren(*Widget, Node);
+			}
+
 			return Widget;
 		}
 	}

@@ -2,7 +2,7 @@
 
 采用 Lua + UnLua + C++ Editor 模块，在 ProjectOne 内开发 AutoBlueprint 插件。首个里程碑是在不启动 Play 的普通编辑状态下，通过 Lua 调用 C++ 创建 Widget Blueprint，编译保存后在新编辑器会话中重新打开。此后逐步补齐资源、布局、控件和交付验证。
 
-版本：0.14 草案；日期：2026-12-01。目标环境：UE 5.3.2、UnLua 2.3.6、Win64 Editor。当前状态：P0 及结果重构已由用户本地验证通过；P1（含引号参数修复）已本地验证；P2 已本地验证通过；P3 已本地验证通过；P4 已本地验证通过；P5 已本地验证通过；P6 已本地验证通过；P7 收银界面已本地验收通过。首版后扩展已规划，P8 起待开发。
+版本：0.15 草案；日期：2026-12-01。目标环境：UE 5.3.2、UnLua 2.3.6、Win64 Editor。当前状态：P0 及结果重构已由用户本地验证通过；P1（含引号参数修复）已本地验证；P2 已本地验证通过；P3 已本地验证通过；P4 已本地验证通过；P5 已本地验证通过；P6 已本地验证通过；P7 收银界面已本地验收通过。P8 七种布局容器已实现，待 UE 本地验收。
 
 依据：[架构设计草案](Architecture.md)、[编码规范 Constitution](constitution.md)。仓库源文件位于 `Plugins/AutoBlueprint/Docs/plan.md`，与架构设计和编码规范放在同一目录。
 
@@ -184,11 +184,11 @@ flowchart TD
 
 主线按 **P8 基础布局与滚动 → P9 蓝图复用 → P10 动态列表** 推进。蓝图复用先用确认按钮验证，再为动态列表提供已有条目蓝图的引用能力。常用显示和输入控件可在 P8 验收后独立分批推进。
 
-按 UE 5.3 基础 UMG 的具体控件类型盘点，当前已支持 11 个。扩展清单包含 33 个计划支持的原生控件，另有 3 个专用控件按需安排。蓝图复用是引用已有 Widget Blueprint 的能力，单独列项。[UE 5.3 UMG 控件目录](https://dev.epicgames.com/documentation/en-us/unreal-engine/API/Runtime/UMG/Components?application_version=5.3)
+按 UE 5.3 基础 UMG 的具体控件类型盘点，首版已验收 11 个。扩展清单共 33 个原生控件（含 P8 新增的 7 个），另有 3 个专用控件按需安排。蓝图复用是引用已有 Widget Blueprint 的能力，单独列项。[UE 5.3 UMG 控件目录](https://dev.epicgames.com/documentation/en-us/unreal-engine/API/Runtime/UMG/Components?application_version=5.3)
 
 ### P8 基础布局与滚动
 
-本批交付七个控件。先通过 `ScrollBox` 验证新增容器和 Slot 的流程，再补齐同批剩余类型。
+本批七个控件已接入现有生成入口，样例、字段默认值、自动化说明与本地验收记录见 [P8-Validation.md](P8-Validation.md)。
 
 | 控件 | 首批支持范围 |
 | --- | --- |
@@ -268,3 +268,4 @@ P8 验收后，按实际界面需求选择以下批次。它们可以与 P9、P1
 | 0.12 草案 | 2026-11-27 | 提交 P7 收银柜台布局与 11 张源贴图，准备本地生成与验收 |
 | 0.13 草案 | 2026-12-01 | 根据 P7 第 5 节与用户提交 `d36c1be` 同步本地验收通过状态 |
 | 0.14 草案 | 2026-12-01 | 排定 P8 基础布局、P9 蓝图复用和 P10 动态列表，补齐其余控件的开发批次与验收范围 |
+| 0.15 草案 | 2026-12-01 | 实现 P8 七种容器和 Slot，待本地验收 |

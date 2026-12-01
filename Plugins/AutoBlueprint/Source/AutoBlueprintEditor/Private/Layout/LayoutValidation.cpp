@@ -378,6 +378,14 @@ namespace
 			}
 		}
 
+		const TSharedPtr<FLayoutValue>* ActiveIndex = N.Properties.Fields.Find(TEXT("active_index"));
+
+		if (ActiveIndex && (*ActiveIndex)->Number >= N.Children.Num())
+		{
+			AddLayoutValidationError(R, TEXT("INVALID_VALUE"), Path + TEXT(".properties.active_index"),
+				TEXT("The active page index must refer to an existing child (zero-based)."), N.Name.ToString());
+		}
+
 		return N;
 	}
 }
