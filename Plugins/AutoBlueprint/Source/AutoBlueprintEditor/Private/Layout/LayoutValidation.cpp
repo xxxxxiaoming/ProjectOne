@@ -1,6 +1,7 @@
 #include "Layout/LayoutValidation.h"
 
 #include "Widgets/WidgetTypeRegistry.h"
+#include "Widgets/WidgetClassReference.h"
 #include "Dom/JsonObject.h"
 #include "Engine/Texture2D.h"
 #include "Engine/Font.h"
@@ -300,6 +301,11 @@ namespace
 			return N;
 		}
 
+		if (Type->Children == EChildPolicy::NamedSlots)
+		{
+			N.ClassPath = O->GetStringField(TEXT("class_path"));
+		}
+
 		const FObject* Slot = nullptr;
 
 		if (O->TryGetObjectField(TEXT("slot"), Slot))
@@ -566,6 +572,11 @@ FAutoBlueprintValidationResult ValidateLayoutJson(const FString& Json, FLayoutSp
 	TSet<FName> Names;
 
 	Layout.Root = ParseNode(Document->GetObjectField(TEXT("root")), nullptr, TEXT("$.root"), 1, Count, Names, Aliases, R);
+	if (R.Diagnostics.IsEmpty())
+	{
+		ValidateWidgetClassReferences(Layout, R);
+	}
+
 	R.bValid = R.Diagnostics.IsEmpty();
 
 	if (R.bValid)

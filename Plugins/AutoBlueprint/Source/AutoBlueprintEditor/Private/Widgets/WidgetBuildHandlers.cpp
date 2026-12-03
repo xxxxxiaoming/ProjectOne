@@ -29,6 +29,9 @@
 #include "Components/StackBox.h"
 #include "Components/WidgetSwitcher.h"
 #include "Components/SafeZone.h"
+#include "Blueprint/UserWidget.h"
+#include "Components/NamedSlot.h"
+#include "Components/PanelSlot.h"
 #include "Components/ScrollBoxSlot.h"
 #include "Components/WrapBoxSlot.h"
 #include "Components/GridSlot.h"
@@ -489,5 +492,21 @@ namespace AutoBlueprint
 	bool ApplyStackBoxChildSlot(UPanelSlot& Slot, const FLayoutValue& Values)
 	{
 		return WidgetBuildValues::ApplyBoxSlot<UStackBoxSlot>(Slot, Values);
+	}
+
+	void FinalizeNamedSlotBindings(UWidget& Widget, const FLayoutNode& Node)
+	{
+		CastChecked<UUserWidget>(&Widget)->AssignGUIDToBindings();
+	}
+
+	void ApplyNamedSlotProperties(UWidget& Widget, const FLayoutNode& Node, const FResolvedResources& Resources)
+	{
+		// Instance-exposed slots can offer default content that a consuming widget replaces.
+		CastChecked<UNamedSlot>(&Widget)->bExposeOnInstanceOnly = true;
+	}
+
+	bool ApplyNamedSlotChildSlot(UPanelSlot& Slot, const FLayoutValue& Values)
+	{
+		return Slot.GetClass() == UPanelSlot::StaticClass();
 	}
 }

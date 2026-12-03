@@ -2,6 +2,7 @@
 
 #include "AutoBlueprintTypes.h"
 #include "Blueprint/WidgetTree.h"
+#include "Blueprint/UserWidget.h"
 #include "Components/PanelWidget.h"
 #include "Components/PanelSlot.h"
 #include "Components/Widget.h"
@@ -60,11 +61,23 @@ namespace AutoBlueprint
 			return true;
 		}
 
-		UWidget* ConstructNode(UWidgetTree& Tree, const FLayoutNode& Node, UPanelWidget* Parent,
+		UWidget* ConstructNode(UWidgetTree& Tree, const FLayoutNode& Node, UWidget* Parent,
 			const FWidgetTypeDescriptor* ParentType, const FResolvedResources& Resources, TArray<FAutoBlueprintDiagnostic>& Diagnostics)
 		{
 			const FWidgetTypeDescriptor* Type = FindWidgetType(Node.Type);
-			UWidget* Widget = Tree.ConstructWidget<UWidget>(Type->GetClass(), Node.Name);
+
+			// Resource resolution can run editor callbacks after preflight, including class reinstancing.
+			if (Type->Children == EChildPolicy::NamedSlots && (!Node.ReferencedClass.IsValid()
+				|| Node.ReferencedClass->HasAnyClassFlags(CLASS_Abstract | CLASS_Deprecated | CLASS_NewerVersionExists)))
+			{
+				AddDiagnostic(Diagnostics, Node, TEXT("WIDGET_CLASS_NOT_READY"), TEXT("The component class changed during generation."));
+				return nullptr;
+			}
+
+			// Construct a designer template. CreateWidget would initialize the reused class in the editor.
+			UWidget* Widget = Type->Children == EChildPolicy::NamedSlots
+				? NewObject<UUserWidget>(&Tree, Node.ReferencedClass.Get(), Node.Name, RF_Transactional)
+				: Tree.ConstructWidget<UWidget>(Type->GetClass(), Node.Name);
 
 			if (!Widget)
 			{
@@ -73,9 +86,17 @@ namespace AutoBlueprint
 			}
 
 			// Attach immediately so the Blueprint-owned tree retains every successfully created template.
-			if (Parent)
+			if (ParentType && ParentType->Children == EChildPolicy::NamedSlots)
 			{
-				UPanelSlot* Slot = Parent->AddChild(Widget);
+				UUserWidget* Host = CastChecked<UUserWidget>(Parent);
+				const FName SlotName(*Node.Slot.Fields.FindChecked(TEXT("name"))->String);
+
+				Host->SetContentForSlot(SlotName, Widget);
+			}
+			else if (Parent)
+			{
+				UPanelWidget* Panel = Cast<UPanelWidget>(Parent);
+				UPanelSlot* Slot = Panel ? Panel->AddChild(Widget) : nullptr;
 
 				if (!Slot || !ParentType->ApplyChildSlot || !ParentType->ApplyChildSlot(*Slot, Node.Slot))
 				{
@@ -94,11 +115,9 @@ namespace AutoBlueprint
 				Type->ApplyProperties(*Widget, Node, Resources);
 			}
 
-			UPanelWidget* Panel = Cast<UPanelWidget>(Widget);
-
 			for (const FLayoutNode& Child : Node.Children)
 			{
-				if (!Panel || !ConstructNode(Tree, Child, Panel, Type, Resources, Diagnostics))
+				if (!ConstructNode(Tree, Child, Widget, Type, Resources, Diagnostics))
 				{
 					return nullptr;
 				}

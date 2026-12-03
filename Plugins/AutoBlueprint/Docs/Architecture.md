@@ -1,6 +1,6 @@
 # AutoBlueprint 项目插件架构设计草案
 
-本方案用于在 ProjectOne 项目内实现 AutoBlueprint 编辑器插件：通过 Lua + UnLua 调用 C++ 编辑器核心，把经过审阅的 JSON 布局配置转换为标准 User Widget Blueprint `.uasset`，在 UMG Designer 中打开即可查看和编辑控件树。目标版本为 UE 5.3.2、UnLua 2.3.6，首版以 Win64 Editor 为验证基线。版本为 0.15 草案，更新日期 2026-12-03。P0–P8 已由用户本地验证通过。P7 收银界面验收记录见 `P7-Validation.md` 第 5 节（提交 `d36c1be`）。
+本方案用于在 ProjectOne 项目内实现 AutoBlueprint 编辑器插件：通过 Lua + UnLua 调用 C++ 编辑器核心，把经过审阅的 JSON 布局配置转换为标准 User Widget Blueprint `.uasset`，在 UMG Designer 中打开即可查看和编辑控件树。目标版本为 UE 5.3.2、UnLua 2.3.6，首版以 Win64 Editor 为验证基线。版本为 0.16 草案，更新日期 2026-12-03。P0–P8 已由用户本地验证通过。P7 收银界面验收记录见 `P7-Validation.md` 第 5 节（提交 `d36c1be`）。
 
 ## 1 范围与待确认项
 
@@ -14,7 +14,7 @@
 | 插件位置 | `ProjectOne/Plugins/AutoBlueprint/` |
 | 资产位置 | 项目 `/Game/UI/...`，对应 `ProjectOne/Content/UI/...` |
 | 重复生成 | 首版 CreateOnly；覆盖重建和保留人工修改的更新作为后续独立能力 |
-| 当前实现 | P0–P8 已本地验证通过，含 P8 新增的七种原生布局容器。详见 [P8 验证说明](P8-Validation.md) |
+| 当前实现 | P0–P8 已本地验证通过，含 P8 新增的七种原生布局容器。P9 蓝图复用已实现，待本地验收。详见 [P9 验证说明](P9-Validation.md) |
 
 这里的“直接可用”指蓝图能够成功编译、保存、重新打开、实例化并通过 `AddToViewport` 显示。原生按钮可呈现常规交互样式，点击之后的游戏业务行为由后续逻辑实现。
 
@@ -516,3 +516,7 @@ P6 测试覆盖保存后抛错、部分保存后正常/异常结束、脏资产�
 ### P8 基础布局与滚动
 
 七种新增容器沿用同一 Schema、类型注册表、原生 WidgetTree 和编译保存流程。ScrollBox、WrapBox、GridPanel、UniformGridPanel、StackBox 和 WidgetSwitcher 按 JSON 顺序挂载子项，SafeZone 最多接受一个直接子项。父容器创建原生 Slot 并应用其专属字段。WidgetSwitcher 在预检中检查显式页索引，生成时通过注册的子项完成回调选择初始页。属性与默认值、示例、检查记录见 [P8-Validation.md](P8-Validation.md)。
+
+### P9 蓝图类引用与实例插槽
+
+Schema v1 用 UserWidget 节点引用已保存的项目 Widget Blueprint 生成类。只读预检在资源导入前解析类，在本次验证中复用查询结果，并按实例公开的插槽名校验子项。布局持有解析成功的类直到生成结束。构建时在父 WidgetTree 下创建指定类的 Designer 模板，将外部插槽内容绑定在此实例上，UMG 在运行时实例化原组件的控件树和行为。NamedSlot 节点可在组件内声明可替换的默认内容。记录、样例和已支持字段见 [P9-Validation.md](P9-Validation.md)。

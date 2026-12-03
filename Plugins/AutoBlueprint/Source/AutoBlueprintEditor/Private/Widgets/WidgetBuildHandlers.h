@@ -42,4 +42,7 @@ namespace AutoBlueprint
 	void ApplySafeZoneProperties(UWidget& Widget, const FLayoutNode& Node, const FResolvedResources& Resources);
 	bool ApplySafeZoneChildSlot(UPanelSlot& Slot, const FLayoutValue& Values);
 	void ApplySwitcherPage(UWidget& Widget, const FLayoutNode& Node);
+	void FinalizeNamedSlotBindings(UWidget& Widget, const FLayoutNode& Node);
+	void ApplyNamedSlotProperties(UWidget& Widget, const FLayoutNode& Node, const FResolvedResources& Resources);
+	bool ApplyNamedSlotChildSlot(UPanelSlot& Slot, const FLayoutValue& Values);
 }

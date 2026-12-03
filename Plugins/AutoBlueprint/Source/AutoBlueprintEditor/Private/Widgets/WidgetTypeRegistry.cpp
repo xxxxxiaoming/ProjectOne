@@ -20,6 +20,8 @@
 #include "Components/StackBox.h"
 #include "Components/WidgetSwitcher.h"
 #include "Components/SafeZone.h"
+#include "Components/NamedSlot.h"
+#include "Blueprint/UserWidget.h"
 
 namespace AutoBlueprint
 {
@@ -45,6 +47,8 @@ namespace AutoBlueprint
 			{ TEXT("StackBox"), TEXT("StackBox"), EChildPolicy::Panel, &UStackBox::StaticClass, true, nullptr, &ApplyStackBoxProperties, &ApplyStackBoxChildSlot },
 			{ TEXT("WidgetSwitcher"), TEXT("WidgetSwitcher"), EChildPolicy::Panel, &UWidgetSwitcher::StaticClass, true, nullptr, nullptr, &ApplyWidgetSwitcherChildSlot, &ApplySwitcherPage },
 			{ TEXT("SafeZone"), TEXT("SafeZone"), EChildPolicy::Single, &USafeZone::StaticClass, true, nullptr, &ApplySafeZoneProperties, &ApplySafeZoneChildSlot },
+			{ TEXT("NamedSlot"), TEXT("NamedSlot"), EChildPolicy::Single, &UNamedSlot::StaticClass, true, nullptr, &ApplyNamedSlotProperties, &ApplyNamedSlotChildSlot },
+			{ TEXT("UserWidget"), TEXT("UserWidget"), EChildPolicy::NamedSlots, &UUserWidget::StaticClass, true, nullptr, nullptr, nullptr, &FinalizeNamedSlotBindings },
 		};
 
 		for (const FWidgetTypeDescriptor& Type : Types)

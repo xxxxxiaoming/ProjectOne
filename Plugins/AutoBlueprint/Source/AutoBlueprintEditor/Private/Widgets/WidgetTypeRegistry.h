@@ -18,6 +18,7 @@ namespace AutoBlueprint
 		Leaf,
 		Single,
 		Panel,
+		NamedSlots,
 		DataDriven
 	};
 
