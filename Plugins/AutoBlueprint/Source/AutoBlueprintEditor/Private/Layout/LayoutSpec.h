@@ -22,6 +22,7 @@ namespace AutoBlueprint
 		bool bIsVariable = false;
 		FString JsonPath;
 		FString ClassPath;
+		FString EntryClassPath;
 		TStrongObjectPtr<UClass> ReferencedClass;
 		FString SlotType;
 		FLayoutValue Slot;

@@ -1,0 +1,339 @@
+{
+  "schema_version": 1,
+  "asset": {
+    "package_path": "/Game/UI/AutoBlueprintTests/P10/WBP_Views"
+  },
+  "design": {
+    "width": 900,
+    "height": 540
+  },
+  "root": {
+    "type": "CanvasPanel",
+    "name": "RootCanvas",
+    "is_variable": false,
+    "children": [
+      {
+        "type": "TextBlock",
+        "name": "TitleRows",
+        "is_variable": false,
+        "properties": {
+          "text": "ListView",
+          "font_size": 16
+        },
+        "slot": {
+          "type": "Canvas",
+          "offsets": [
+            12,
+            10,
+            245,
+            28
+          ]
+        }
+      },
+      {
+        "type": "ListView",
+        "name": "Rows",
+        "is_variable": true,
+        "entry_class_path": "/Game/UI/AutoBlueprintTests/P10/WBP_Row.WBP_Row_C",
+        "slot": {
+          "type": "Canvas",
+          "offsets": [
+            12,
+            40,
+            245,
+            240
+          ]
+        },
+        "properties": {
+          "selection_mode": "Multi",
+          "entry_spacing": [
+            0,
+            3
+          ],
+          "background_color": [
+            0.03,
+            0.09,
+            0.15,
+            1
+          ]
+        }
+      },
+      {
+        "type": "TextBlock",
+        "name": "TitleTiles",
+        "is_variable": false,
+        "properties": {
+          "text": "TileView",
+          "font_size": 16
+        },
+        "slot": {
+          "type": "Canvas",
+          "offsets": [
+            273,
+            10,
+            350,
+            28
+          ]
+        }
+      },
+      {
+        "type": "TileView",
+        "name": "Tiles",
+        "is_variable": true,
+        "entry_class_path": "/Game/UI/AutoBlueprintTests/P10/WBP_Row.WBP_Row_C",
+        "slot": {
+          "type": "Canvas",
+          "offsets": [
+            273,
+            40,
+            350,
+            240
+          ]
+        },
+        "properties": {
+          "entry_width": 105,
+          "entry_height": 44,
+          "entry_spacing": [
+            3,
+            3
+          ],
+          "orientation": "Horizontal"
+        }
+      },
+      {
+        "type": "TextBlock",
+        "name": "TitleBranches",
+        "is_variable": false,
+        "properties": {
+          "text": "TreeView",
+          "font_size": 16
+        },
+        "slot": {
+          "type": "Canvas",
+          "offsets": [
+            641,
+            10,
+            245,
+            28
+          ]
+        }
+      },
+      {
+        "type": "TreeView",
+        "name": "Branches",
+        "is_variable": true,
+        "entry_class_path": "/Game/UI/AutoBlueprintTests/P10/WBP_Row.WBP_Row_C",
+        "slot": {
+          "type": "Canvas",
+          "offsets": [
+            641,
+            40,
+            245,
+            240
+          ]
+        },
+        "properties": {
+          "selection_mode": "Single"
+        }
+      },
+      {
+        "type": "TextBlock",
+        "name": "TitleBadges",
+        "is_variable": false,
+        "properties": {
+          "text": "DynamicEntryBox",
+          "font_size": 16
+        },
+        "slot": {
+          "type": "Canvas",
+          "offsets": [
+            12,
+            285,
+            874,
+            28
+          ]
+        }
+      },
+      {
+        "type": "DynamicEntryBox",
+        "name": "Badges",
+        "is_variable": true,
+        "entry_class_path": "/Game/UI/AutoBlueprintTests/P10/WBP_Row.WBP_Row_C",
+        "slot": {
+          "type": "Canvas",
+          "offsets": [
+            12,
+            315,
+            874,
+            66
+          ]
+        },
+        "properties": {
+          "entry_spacing": [
+            6,
+            4
+          ]
+        }
+      },
+      {
+        "type": "Button",
+        "name": "Jump",
+        "is_variable": true,
+        "slot": {
+          "type": "Canvas",
+          "offsets": [
+            12,
+            402,
+            162,
+            45
+          ]
+        },
+        "children": [
+          {
+            "type": "TextBlock",
+            "name": "JumpLabel",
+            "is_variable": false,
+            "properties": {
+              "text": "Scroll",
+              "font_size": 16
+            },
+            "slot": {
+              "type": "Button"
+            }
+          }
+        ]
+      },
+      {
+        "type": "Button",
+        "name": "EditItems",
+        "is_variable": true,
+        "slot": {
+          "type": "Canvas",
+          "offsets": [
+            186,
+            402,
+            162,
+            45
+          ]
+        },
+        "children": [
+          {
+            "type": "TextBlock",
+            "name": "EditItemsLabel",
+            "is_variable": false,
+            "properties": {
+              "text": "Edit items",
+              "font_size": 16
+            },
+            "slot": {
+              "type": "Button"
+            }
+          }
+        ]
+      },
+      {
+        "type": "Button",
+        "name": "Expand",
+        "is_variable": true,
+        "slot": {
+          "type": "Canvas",
+          "offsets": [
+            360,
+            402,
+            162,
+            45
+          ]
+        },
+        "children": [
+          {
+            "type": "TextBlock",
+            "name": "ExpandLabel",
+            "is_variable": false,
+            "properties": {
+              "text": "Expand / fold",
+              "font_size": 16
+            },
+            "slot": {
+              "type": "Button"
+            }
+          }
+        ]
+      },
+      {
+        "type": "Button",
+        "name": "Rebuild",
+        "is_variable": true,
+        "slot": {
+          "type": "Canvas",
+          "offsets": [
+            534,
+            402,
+            162,
+            45
+          ]
+        },
+        "children": [
+          {
+            "type": "TextBlock",
+            "name": "RebuildLabel",
+            "is_variable": false,
+            "properties": {
+              "text": "Clear / create",
+              "font_size": 16
+            },
+            "slot": {
+              "type": "Button"
+            }
+          }
+        ]
+      },
+      {
+        "type": "Button",
+        "name": "Inspect",
+        "is_variable": true,
+        "slot": {
+          "type": "Canvas",
+          "offsets": [
+            708,
+            402,
+            162,
+            45
+          ]
+        },
+        "children": [
+          {
+            "type": "TextBlock",
+            "name": "InspectLabel",
+            "is_variable": false,
+            "properties": {
+              "text": "Check rows",
+              "font_size": 16
+            },
+            "slot": {
+              "type": "Button"
+            }
+          }
+        ]
+      },
+      {
+        "type": "TextBlock",
+        "name": "Feedback",
+        "is_variable": true,
+        "slot": {
+          "type": "Canvas",
+          "offsets": [
+            12,
+            462,
+            870,
+            70
+          ]
+        },
+        "properties": {
+          "text": "Ready",
+          "font_size": 16,
+          "auto_wrap_text": true
+        }
+      }
+    ]
+  }
+}

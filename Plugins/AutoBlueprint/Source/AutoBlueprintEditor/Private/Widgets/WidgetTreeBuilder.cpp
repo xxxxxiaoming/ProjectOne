@@ -9,6 +9,7 @@
 #include "Layout/LayoutSpec.h"
 #include "WidgetBlueprint.h"
 #include "Widgets/WidgetBuildHandlers.h"
+#include "Widgets/EntryWidgetTemplate.h"
 #include "Widgets/WidgetTypeRegistry.h"
 
 namespace AutoBlueprint
@@ -38,10 +39,10 @@ namespace AutoBlueprint
 			}
 
 			// Data-driven widgets need a separate item/entry strategy, never the AddChild traversal.
-			if (Type->Children == EChildPolicy::DataDriven)
+			if (Type->Children == EChildPolicy::DataDriven && !Node.Children.IsEmpty())
 			{
-				AddDiagnostic(Diagnostics, Node, TEXT("BUILD_CHILD_POLICY_NOT_IMPLEMENTED"),
-					TEXT("Data-driven widgets require a dedicated item/entry build strategy."));
+				AddDiagnostic(Diagnostics, Node, TEXT("INVALID_CHILD_COUNT"),
+					TEXT("Runtime entry containers cannot contain layout children."));
 				return false;
 			}
 
@@ -67,7 +68,8 @@ namespace AutoBlueprint
 			const FWidgetTypeDescriptor* Type = FindWidgetType(Node.Type);
 
 			// Resource resolution can run editor callbacks after preflight, including class reinstancing.
-			if (Type->Children == EChildPolicy::NamedSlots && (!Node.ReferencedClass.IsValid()
+			if ((Type->Children == EChildPolicy::NamedSlots || Type->Children == EChildPolicy::DataDriven)
+				&& (!Node.ReferencedClass.IsValid()
 				|| Node.ReferencedClass->HasAnyClassFlags(CLASS_Abstract | CLASS_Deprecated | CLASS_NewerVersionExists)))
 			{
 				AddDiagnostic(Diagnostics, Node, TEXT("WIDGET_CLASS_NOT_READY"), TEXT("The component class changed during generation."));
@@ -110,6 +112,18 @@ namespace AutoBlueprint
 			}
 
 			ApplyCommonWidgetProperties(*Widget, Node);
+			if (Type->Children == EChildPolicy::DataDriven)
+			{
+				if (!ConfigureEntryWidgetTemplate(*Widget, Node))
+				{
+					AddDiagnostic(Diagnostics, Node, TEXT("ENTRY_TEMPLATE_PROPERTY_UNAVAILABLE"),
+						TEXT("The native UMG entry template does not expose the expected UE 5.3 properties."));
+					return nullptr;
+				}
+
+				return Widget;
+			}
+
 			if (Type->ApplyProperties)
 			{
 				Type->ApplyProperties(*Widget, Node, Resources);

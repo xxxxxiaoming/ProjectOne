@@ -21,6 +21,10 @@
 #include "Components/WidgetSwitcher.h"
 #include "Components/SafeZone.h"
 #include "Components/NamedSlot.h"
+#include "Components/ListView.h"
+#include "Components/TileView.h"
+#include "Components/TreeView.h"
+#include "Components/DynamicEntryBox.h"
 #include "Blueprint/UserWidget.h"
 
 namespace AutoBlueprint
@@ -49,6 +53,10 @@ namespace AutoBlueprint
 			{ TEXT("SafeZone"), TEXT("SafeZone"), EChildPolicy::Single, &USafeZone::StaticClass, true, nullptr, &ApplySafeZoneProperties, &ApplySafeZoneChildSlot },
 			{ TEXT("NamedSlot"), TEXT("NamedSlot"), EChildPolicy::Single, &UNamedSlot::StaticClass, true, nullptr, &ApplyNamedSlotProperties, &ApplyNamedSlotChildSlot },
 			{ TEXT("UserWidget"), TEXT("UserWidget"), EChildPolicy::NamedSlots, &UUserWidget::StaticClass, true, nullptr, nullptr, nullptr, &FinalizeNamedSlotBindings },
+			{ TEXT("ListView"), TEXT(""), EChildPolicy::DataDriven, &UListView::StaticClass, true },
+			{ TEXT("TileView"), TEXT(""), EChildPolicy::DataDriven, &UTileView::StaticClass, true },
+			{ TEXT("TreeView"), TEXT(""), EChildPolicy::DataDriven, &UTreeView::StaticClass, true },
+			{ TEXT("DynamicEntryBox"), TEXT(""), EChildPolicy::DataDriven, &UDynamicEntryBox::StaticClass, true },
 		};
 
 		for (const FWidgetTypeDescriptor& Type : Types)

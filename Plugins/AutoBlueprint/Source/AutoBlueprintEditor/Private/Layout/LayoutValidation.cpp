@@ -306,6 +306,11 @@ namespace
 			N.ClassPath = O->GetStringField(TEXT("class_path"));
 		}
 
+		if (Type->Children == EChildPolicy::DataDriven)
+		{
+			N.EntryClassPath = O->GetStringField(TEXT("entry_class_path"));
+		}
+
 		const FObject* Slot = nullptr;
 
 		if (O->TryGetObjectField(TEXT("slot"), Slot))

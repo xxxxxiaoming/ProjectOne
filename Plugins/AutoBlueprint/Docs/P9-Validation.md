@@ -1,6 +1,6 @@
 # P9 复用已有 Widget Blueprint
 
-P9 在布局 Schema v1 中增加 `UserWidget` 引用节点和原生 `NamedSlot`。本地验收状态以第 5 节为准。
+P9 在布局 Schema v1 中增加 `UserWidget` 引用节点和原生 `NamedSlot`。UE 5.3.2 本地验收已通过，记录见第 5 节（提交 `2525b6b`）。
 
 ## 1 编译与生成
 
