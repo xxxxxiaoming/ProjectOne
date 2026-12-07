@@ -80,10 +80,10 @@ AutoBlueprint.GenerateFromFile Plugins/AutoBlueprint/Examples/p9_settlement.layo
 
 ## 5 检查记录与本地验收
 
-| 检查 | 状态 |
-| --- | --- |
-| Schema v1、P2/P5/P8 离线回归及 P9 示例和 Lua 回调检查 | 云端通过 |
-| Win64 UE 5.3.2 完整编译/UHT、P9 两项自动化与 P0–P6/P8 自动化回归 | 待本地验证 |
-| Editor Lua 生成三项资产、重开后默认文字和替换文字正确 | 待本地验证 |
-| PIE 中共用原按钮脚本，两页实例点击分别更新本页 | 待本地验证 |
-| Reference Viewer 依赖、测试关卡 cook/打包及打包版本点击 | 待本地验证 |
+| 检查                                               | 状态   |
+| ------------------------------------------------ | ---- |
+| Schema v1、P2/P5/P8 离线回归及 P9 示例和 Lua 回调检查         | 云端通过 |
+| Win64 UE 5.3.2 完整编译/UHT、P9 两项自动化与 P0–P6/P8 自动化回归 | ✅    |
+| Editor Lua 生成三项资产、重开后默认文字和替换文字正确                 | ✅    |
+| PIE 中共用原按钮脚本，两页实例点击分别更新本页                        | ✅    |
+| Reference Viewer 依赖、测试关卡 cook/打包及打包版本点击          | ✅    |

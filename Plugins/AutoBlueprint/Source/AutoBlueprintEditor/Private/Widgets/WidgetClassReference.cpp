@@ -85,6 +85,11 @@ namespace AutoBlueprint
 
 namespace AutoBlueprint::WidgetReferences
 {
+	// In general, check several things:
+	// 1. Package path exists
+	// 2. No circular references
+	// 3. Generated class can be loaded
+	// 4. name slot insertion validation
 	void ValidateNode(FLayoutNode& Node, const FString& Target, TMap<FString, UWidgetBlueprintGeneratedClass*>& Cache,
 		FAutoBlueprintValidationResult& Result)
 	{
@@ -112,10 +117,12 @@ namespace AutoBlueprint::WidgetReferences
 
 				if (!Available.Contains(Name))
 				{
+					// child inserted into a non-exist name slot
 					Report(Result, Child, Path, Node.ClassPath, TEXT("UNKNOWN_NAMED_SLOT"), TEXT("The component does not expose this slot to instances."));
 				}
 				else if (Filled.Contains(Name))
 				{
+					// more than one child inserted into one name slot.
 					Report(Result, Child, Path, Node.ClassPath, TEXT("DUPLICATE_NAMED_SLOT"), TEXT("Each named slot accepts one content widget."));
 				}
 
