@@ -527,4 +527,4 @@ Schema v1 用 UserWidget 节点引用已保存的项目 Widget Blueprint 生成�
 
 ## 已关联蓝图的布局回写
 
-`AutoBlueprintEditor/Private/Writeback/` 负责关联源布局、观察编辑器保存和写入 JSON。文件生成入口在编译成功后、包保存前设置编辑器元数据。监听器在保存前记录已关联蓝图的脏状态，收到对应包的成功通知后，在编辑器下一次 Tick 询问用户。确认时读取当前源文档，按控件树投影支持的属性，通过校验后替换文件。字段范围及 P7 验收步骤见 [布局回写方案](LayoutWriteback-Design.md) 和 [布局回写计划](LayoutWriteback-Plan.md)。
+`AutoBlueprintEditor/Private/Writeback/` 负责关联源布局、观察编辑器保存和写入 JSON。文件生成入口在编译成功后、包保存前设置编辑器元数据。监听器在保存前记录已关联蓝图的脏状态，收到对应包的成功通知后，在编辑器下一次 Tick 询问用户。确认时读取当前源文档，按控件树投影支持的属性，通过校验后替换文件。字段范围及 P7 验收步骤见 [布局回写方案](LayoutWriteback-Design.md) 和 [布局回写验证](LayoutWriteback-Validation.md)。
