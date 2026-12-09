@@ -524,3 +524,7 @@ Schema v1 用 UserWidget 节点引用已保存的项目 Widget Blueprint 生成�
 ### P10 运行时条目容器
 
 布局把 entry_class_path 解析为已保存的 Widget Blueprint 生成类。预检对三种虚拟化视图校验 UserObjectListEntry 接口，DynamicEntryBox 接受普通条目蓝图。构建器在原生容器模板上保存条目类硬引用，条目数量与内容由运行时的数据源或 Create Entry 调用决定。项目测试界面的树数据和点击脚本随游戏运行，资产生成与模板属性写入仍在 Editor 模块内。验收以 [P10-Validation.md](P10-Validation.md) 第 5 节为准。
+
+## 已关联蓝图的布局回写
+
+`AutoBlueprintEditor/Private/Writeback/` 负责关联源布局、观察编辑器保存和写入 JSON。文件生成入口在编译成功后、包保存前设置编辑器元数据。监听器在保存前记录已关联蓝图的脏状态，收到对应包的成功通知后，在编辑器下一次 Tick 询问用户。确认时读取当前源文档，按控件树投影支持的属性，通过校验后替换文件。字段范围及 P7 验收步骤见 [布局回写方案](LayoutWriteback-Design.md) 和 [布局回写计划](LayoutWriteback-Plan.md)。

@@ -157,7 +157,7 @@ FAutoBlueprintBuildResult UAutoBlueprintSubsystem::BuildFromLayoutFile(const FSt
 
 	if (AutoBlueprint::ReadLayoutFile(ProjectRelativePath, Json, ReadResult))
 	{
-		Result = AutoBlueprint::BuildLayoutBlueprint(Json, Options);
+		Result = AutoBlueprint::BuildLayoutBlueprint(Json, Options, ProjectRelativePath);
 	}
 	else
 	{
@@ -223,7 +223,7 @@ FAutoBlueprintGenerationResult UAutoBlueprintSubsystem::GenerateFromLayoutFile(c
 
 	if (AutoBlueprint::ReadLayoutFile(ProjectRelativePath, Json, ReadResult))
 	{
-		Result = AutoBlueprint::GenerateLayoutBlueprint(Json, Options);
+		Result = AutoBlueprint::GenerateLayoutBlueprint(Json, Options, true, ProjectRelativePath);
 	}
 	else
 	{

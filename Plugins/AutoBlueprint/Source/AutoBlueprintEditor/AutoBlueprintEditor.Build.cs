@@ -16,7 +16,7 @@ public class AutoBlueprintEditor : ModuleRules
 		// JSON validation and image inspection are read-only P2 implementation details.
 		PrivateDependencyModuleNames.AddRange(new[]
 		{
-			"Json", "ImageWrapper", "AssetRegistry", "Kismet", "KismetCompiler", "Lua", "Projects",
+			"DesktopPlatform", "Json", "ImageWrapper", "AssetRegistry", "Kismet", "KismetCompiler", "Lua", "Projects",
 			"Slate", "SlateCore", "UMG", "UMGEditor", "UnLua", "UnrealEd"
 		});
 	}

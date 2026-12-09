@@ -1,0 +1,185 @@
+#include "Writeback/LayoutSaveListener.h"
+
+#include "AutoBlueprintEditorContext.h"
+#include "AutoBlueprintLog.h"
+#include "AutoBlueprintSubsystem.h"
+#include "DesktopPlatformModule.h"
+#include "Editor.h"
+#include "Framework/Application/SlateApplication.h"
+#include "IDesktopPlatform.h"
+#include "Misc/App.h"
+#include "Misc/MessageDialog.h"
+#include "Misc/PackageName.h"
+#include "Misc/Paths.h"
+#include "UObject/Package.h"
+#include "WidgetBlueprint.h"
+#include "Writeback/LayoutWriteback.h"
+
+namespace AutoBlueprint
+{
+	void FLayoutSaveListener::Start()
+	{
+		FCoreUObjectDelegates::OnObjectPreSave.AddRaw(this, &FLayoutSaveListener::BeforeSave);
+		UPackage::PackageSavedWithContextEvent.AddRaw(this, &FLayoutSaveListener::AfterSave);
+	}
+
+	void FLayoutSaveListener::Stop()
+	{
+		FCoreUObjectDelegates::OnObjectPreSave.RemoveAll(this);
+		UPackage::PackageSavedWithContextEvent.RemoveAll(this);
+		FTSTicker::RemoveTicker(TickHandle);
+		TickHandle.Reset();
+		Saving.Reset();
+		Saved.Reset();
+	}
+
+	void FLayoutSaveListener::BeforeSave(UObject* Object, FObjectPreSaveContext Context)
+	{
+		UWidgetBlueprint* Blueprint = Cast<UWidgetBlueprint>(Object);
+
+		if (!Blueprint || !IsInGameThread() || !Blueprint->IsAsset())
+		{
+			return;
+		}
+
+		UPackage* Package = Blueprint->GetOutermost();
+
+		Saving.Remove(Package);
+		if (!Package->IsDirty() || !Context.IsUpdatingLoadedPath() || Context.IsCooking() || Context.IsProceduralSave()
+			|| (Context.GetSaveFlags() & (SAVE_FromAutosave | SAVE_KeepDirty))
+			|| !GEditor || GEditor->IsPlaySessionInProgress() || IsRunningCommandlet() || FApp::IsUnattended()
+			|| GIsRunningUnattendedScript || IsEngineExitRequested() || !FSlateApplication::IsInitialized())
+		{
+			return;
+		}
+
+		const UAutoBlueprintSubsystem* Subsystem = GEditor->GetEditorSubsystem<UAutoBlueprintSubsystem>();
+		const FString Relative = BoundLayoutSource(*Blueprint);
+
+		if (Subsystem && !Subsystem->IsBuildingLayout() && !Relative.IsEmpty())
+		{
+			Saving.Add(Package, FPendingSave{Blueprint, Relative});
+		}
+	}
+
+	void FLayoutSaveListener::AfterSave(const FString& Filename, UPackage* Package, FObjectPostSaveContext Context)
+	{
+		FPendingSave Pending;
+
+		if (!IsInGameThread() || !Saving.RemoveAndCopyValue(Package, Pending) || !Context.SaveSucceeded()
+			|| !Context.IsUpdatingLoadedPath() || Context.IsProceduralSave() || (Context.GetSaveFlags() & SAVE_FromAutosave))
+		{
+			return;
+		}
+
+		Saved.RemoveAll([&Pending](const FPendingSave& Prior) { return Prior.Blueprint == Pending.Blueprint; });
+		Saved.Add(MoveTemp(Pending));
+		if (!TickHandle.IsValid())
+		{
+			TickHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateRaw(this, &FLayoutSaveListener::PromptAfterSave));
+		}
+	}
+
+	bool FLayoutSaveListener::PromptAfterSave(float)
+	{
+		if (GIsSavingPackage || IsGarbageCollecting())
+		{
+			return true;
+		}
+
+		TArray<FPendingSave> Batch = MoveTemp(Saved);
+
+		for (const FPendingSave& Item : Batch)
+		{
+			UWidgetBlueprint* Blueprint = Item.Blueprint.Get();
+
+			if (!Blueprint || Blueprint->GetOutermost()->IsDirty() || BoundLayoutSource(*Blueprint) != Item.Relative
+				|| IsEngineExitRequested() || !FSlateApplication::IsInitialized())
+			{
+				continue;
+			}
+
+			const FString Prompt = FString::Printf(TEXT("%s 已保存。是否覆盖这份布局 JSON？\n\n%s\n\n是：用当前蓝图的布局值覆盖 JSON。\n否：仅保存蓝图。"),
+				*Blueprint->GetName(), *Item.Relative);
+
+			if (FMessageDialog::Open(EAppMsgType::YesNo, EAppReturnType::No, FText::FromString(Prompt)) != EAppReturnType::Yes)
+			{
+				continue;
+			}
+
+			FString Error;
+
+			Blueprint = Item.Blueprint.Get();
+			if (!Blueprint || !OverwriteBoundLayout(*Blueprint, Item.Relative, Error))
+			{
+				FMessageDialog::Open(EAppMsgType::Ok, FText::FromString(TEXT("蓝图已保存；JSON 未更新。\n") + Item.Relative + TEXT("\n") + Error));
+			}
+			else
+			{
+				UE_LOG(LogAutoBlueprint, Log, TEXT("Updated layout: %s"), *Item.Relative);
+			}
+		}
+
+		if (!Saved.IsEmpty())
+		{
+			return true;
+		}
+
+		TickHandle.Reset();
+		return false;
+	}
+
+	void FLayoutSaveListener::BindExisting(const TArray<FString>& Args)
+	{
+		FString Code;
+		FString Error;
+
+		if (Args.Num() != 1 || !CheckEditorContext(Code, Error) || FApp::IsUnattended() || GIsRunningUnattendedScript || !FSlateApplication::IsInitialized())
+		{
+			UE_LOG(LogAutoBlueprint, Error, TEXT("Use AutoBlueprint.BindLayout /Game/UI/.../WBP_Name in the editor. %s"), *Error);
+			return;
+		}
+
+		const FString& Package = Args[0];
+
+		if (!Package.StartsWith(TEXT("/Game/UI/")) || !FPackageName::IsValidLongPackageName(Package))
+		{
+			UE_LOG(LogAutoBlueprint, Error, TEXT("Expected the blueprint package path below /Game/UI/."));
+			return;
+		}
+
+		const FString Path = Package + TEXT(".") + FPackageName::GetLongPackageAssetName(Package);
+		TWeakObjectPtr<UWidgetBlueprint> Blueprint = LoadObject<UWidgetBlueprint>(nullptr, *Path);
+		IDesktopPlatform* Desktop = FDesktopPlatformModule::Get();
+
+		if (!Blueprint.IsValid() || !Desktop)
+		{
+			UE_LOG(LogAutoBlueprint, Error, TEXT("Cannot open the layout picker for %s"), *Path);
+			return;
+		}
+
+		const FString Project = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir());
+		TArray<FString> Files;
+
+		if (!Desktop->OpenFileDialog(FSlateApplication::Get().FindBestParentWindowHandleForDialogs(nullptr),
+			TEXT("关联源布局"), FPaths::Combine(Project, TEXT("UIBlueprintLayouts")), FString(),
+			TEXT("Layout JSON (*.json)|*.json"), EFileDialogFlags::None, Files) || Files.Num() != 1)
+		{
+			return;
+		}
+
+		FString Relative = FPaths::ConvertRelativePathToFull(Files[0]);
+		FString Candidate;
+
+		if (!FPaths::MakePathRelativeTo(Relative, *FPaths::GetProjectFilePath()) || !Blueprint.IsValid()
+			|| !PrepareLayoutWriteback(*Blueprint.Get(), Relative, Candidate, Error))
+		{
+			FMessageDialog::Open(EAppMsgType::Ok, FText::FromString(TEXT("关联失败。") + Error));
+			return;
+		}
+
+		BindLayoutSource(*Blueprint.Get(), Relative);
+		Blueprint->MarkPackageDirty();
+		UE_LOG(LogAutoBlueprint, Log, TEXT("Bound %s to %s. Save the Blueprint to persist this association."), *Path, *Relative);
+	}
+}
