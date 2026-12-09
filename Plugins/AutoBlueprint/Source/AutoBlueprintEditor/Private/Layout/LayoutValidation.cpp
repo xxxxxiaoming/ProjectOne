@@ -1,6 +1,7 @@
 #include "Layout/LayoutValidation.h"
 
 #include "Widgets/WidgetTypeRegistry.h"
+#include "Widgets/WidgetClassReference.h"
 #include "Dom/JsonObject.h"
 #include "Engine/Texture2D.h"
 #include "Engine/Font.h"
@@ -300,6 +301,16 @@ namespace
 			return N;
 		}
 
+		if (Type->Children == EChildPolicy::NamedSlots)
+		{
+			N.ClassPath = O->GetStringField(TEXT("class_path"));
+		}
+
+		if (Type->Children == EChildPolicy::DataDriven)
+		{
+			N.EntryClassPath = O->GetStringField(TEXT("entry_class_path"));
+		}
+
 		const FObject* Slot = nullptr;
 
 		if (O->TryGetObjectField(TEXT("slot"), Slot))
@@ -376,6 +387,14 @@ namespace
 			{
 				N.Children.Add(ParseNode((*Children)[I]->AsObject(), Type, FString::Printf(TEXT("%s.children[%d]"), *Path, I), Depth + 1, Count, Names, Aliases, R));
 			}
+		}
+
+		const TSharedPtr<FLayoutValue>* ActiveIndex = N.Properties.Fields.Find(TEXT("active_index"));
+
+		if (ActiveIndex && (*ActiveIndex)->Number >= N.Children.Num())
+		{
+			AddLayoutValidationError(R, TEXT("INVALID_VALUE"), Path + TEXT(".properties.active_index"),
+				TEXT("The active page index must refer to an existing child (zero-based)."), N.Name.ToString());
 		}
 
 		return N;
@@ -558,6 +577,11 @@ FAutoBlueprintValidationResult ValidateLayoutJson(const FString& Json, FLayoutSp
 	TSet<FName> Names;
 
 	Layout.Root = ParseNode(Document->GetObjectField(TEXT("root")), nullptr, TEXT("$.root"), 1, Count, Names, Aliases, R);
+	if (R.Diagnostics.IsEmpty())
+	{
+		ValidateWidgetClassReferences(Layout, R);
+	}
+
 	R.bValid = R.Diagnostics.IsEmpty();
 
 	if (R.bValid)

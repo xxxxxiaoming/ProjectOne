@@ -23,7 +23,7 @@ for path in (root / 'Examples').glob('*.json'):
 for path, value in [
     (['schema_version'], 2), (['schema_version'], True),
     (['unknown'], 1), (['design', 'width'], 0),
-    (['root', 'type'], 'ListView'), (['root', 'is_variable'], 'false'),
+    (['root', 'type'], 'RichTextBlock'), (['root', 'is_variable'], 'false'),
     (['root', 'name'], 'bad name'), (['root', 'properties'], {'render_opacity': 2}),
     (['root', 'properties'], {'text': 'wrong widget'}),
     (['root', 'properties'], {'default': {}}),

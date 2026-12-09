@@ -180,6 +180,33 @@
         },
         {
           "$ref": "#/$defs/slotButton"
+        },
+        {
+          "$ref": "#/$defs/slotScrollBox"
+        },
+        {
+          "$ref": "#/$defs/slotWrapBox"
+        },
+        {
+          "$ref": "#/$defs/slotGrid"
+        },
+        {
+          "$ref": "#/$defs/slotUniformGrid"
+        },
+        {
+          "$ref": "#/$defs/slotStackBox"
+        },
+        {
+          "$ref": "#/$defs/slotWidgetSwitcher"
+        },
+        {
+          "$ref": "#/$defs/slotSafeZone"
+        },
+        {
+          "$ref": "#/$defs/slotNamedSlot"
+        },
+        {
+          "$ref": "#/$defs/slotUserWidget"
         }
       ]
     },
@@ -1564,8 +1591,1617 @@
         },
         {
           "$ref": "#/$defs/nodeSpacer"
+        },
+        {
+          "$ref": "#/$defs/nodeScrollBox"
+        },
+        {
+          "$ref": "#/$defs/nodeWrapBox"
+        },
+        {
+          "$ref": "#/$defs/nodeGridPanel"
+        },
+        {
+          "$ref": "#/$defs/nodeUniformGridPanel"
+        },
+        {
+          "$ref": "#/$defs/nodeStackBox"
+        },
+        {
+          "$ref": "#/$defs/nodeWidgetSwitcher"
+        },
+        {
+          "$ref": "#/$defs/nodeSafeZone"
+        },
+        {
+          "$ref": "#/$defs/nodeNamedSlot"
+        },
+        {
+          "$ref": "#/$defs/nodeUserWidget"
+        },
+        {
+          "$ref": "#/$defs/nodeListView"
+        },
+        {
+          "$ref": "#/$defs/nodeTileView"
+        },
+        {
+          "$ref": "#/$defs/nodeTreeView"
+        },
+        {
+          "$ref": "#/$defs/nodeDynamicEntryBox"
         }
       ]
+    },
+    "slotScrollBox": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "ScrollBox"
+          ]
+        },
+        "padding": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "minItems": 4,
+          "maxItems": 4,
+          "default": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "horizontal_alignment": {
+          "type": "string",
+          "enum": [
+            "Fill",
+            "Left",
+            "Center",
+            "Right"
+          ],
+          "default": "Fill"
+        },
+        "vertical_alignment": {
+          "type": "string",
+          "enum": [
+            "Fill",
+            "Top",
+            "Center",
+            "Bottom"
+          ],
+          "default": "Fill"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    "nodeScrollBox": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "ScrollBox"
+          ]
+        },
+        "is_variable": {
+          "type": "boolean"
+        },
+        "properties": {
+          "type": "object",
+          "properties": {
+            "visibility": {
+              "type": "string",
+              "enum": [
+                "Visible",
+                "Collapsed",
+                "Hidden",
+                "HitTestInvisible",
+                "SelfHitTestInvisible"
+              ],
+              "default": "Visible"
+            },
+            "is_enabled": {
+              "type": "boolean",
+              "default": true
+            },
+            "render_opacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 1
+            },
+            "orientation": {
+              "type": "string",
+              "enum": [
+                "Horizontal",
+                "Vertical"
+              ],
+              "default": "Vertical"
+            },
+            "scrollbar_visibility": {
+              "type": "string",
+              "enum": [
+                "Visible",
+                "Hidden",
+                "Collapsed"
+              ],
+              "default": "Visible"
+            }
+          },
+          "required": [],
+          "additionalProperties": false,
+          "default": {}
+        },
+        "slot": {
+          "$ref": "#/$defs/slot"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/node"
+          },
+          "maxItems": 1024,
+          "default": []
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "is_variable"
+      ],
+      "additionalProperties": false
+    },
+    "slotWrapBox": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "WrapBox"
+          ]
+        },
+        "padding": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "minItems": 4,
+          "maxItems": 4,
+          "default": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "horizontal_alignment": {
+          "type": "string",
+          "enum": [
+            "Fill",
+            "Left",
+            "Center",
+            "Right"
+          ],
+          "default": "Fill"
+        },
+        "vertical_alignment": {
+          "type": "string",
+          "enum": [
+            "Fill",
+            "Top",
+            "Center",
+            "Bottom"
+          ],
+          "default": "Fill"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    "nodeWrapBox": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "WrapBox"
+          ]
+        },
+        "is_variable": {
+          "type": "boolean"
+        },
+        "properties": {
+          "type": "object",
+          "properties": {
+            "visibility": {
+              "type": "string",
+              "enum": [
+                "Visible",
+                "Collapsed",
+                "Hidden",
+                "HitTestInvisible",
+                "SelfHitTestInvisible"
+              ],
+              "default": "Visible"
+            },
+            "is_enabled": {
+              "type": "boolean",
+              "default": true
+            },
+            "render_opacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 1
+            },
+            "orientation": {
+              "type": "string",
+              "enum": [
+                "Horizontal",
+                "Vertical"
+              ],
+              "default": "Horizontal"
+            },
+            "wrap_size": {
+              "type": "number",
+              "minimum": 0.001,
+              "maximum": 16384
+            },
+            "inner_slot_padding": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 16384
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "default": [
+                0,
+                0
+              ]
+            }
+          },
+          "required": [],
+          "additionalProperties": false,
+          "default": {}
+        },
+        "slot": {
+          "$ref": "#/$defs/slot"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/node"
+          },
+          "maxItems": 1024,
+          "default": []
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "is_variable"
+      ],
+      "additionalProperties": false
+    },
+    "slotGrid": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "Grid"
+          ]
+        },
+        "padding": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "minItems": 4,
+          "maxItems": 4,
+          "default": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "horizontal_alignment": {
+          "type": "string",
+          "enum": [
+            "Fill",
+            "Left",
+            "Center",
+            "Right"
+          ],
+          "default": "Fill"
+        },
+        "vertical_alignment": {
+          "type": "string",
+          "enum": [
+            "Fill",
+            "Top",
+            "Center",
+            "Bottom"
+          ],
+          "default": "Fill"
+        },
+        "row": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1023,
+          "default": 0
+        },
+        "column": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1023,
+          "default": 0
+        },
+        "row_span": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1024,
+          "default": 1
+        },
+        "column_span": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1024,
+          "default": 1
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    "nodeGridPanel": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "GridPanel"
+          ]
+        },
+        "is_variable": {
+          "type": "boolean"
+        },
+        "properties": {
+          "type": "object",
+          "properties": {
+            "visibility": {
+              "type": "string",
+              "enum": [
+                "Visible",
+                "Collapsed",
+                "Hidden",
+                "HitTestInvisible",
+                "SelfHitTestInvisible"
+              ],
+              "default": "Visible"
+            },
+            "is_enabled": {
+              "type": "boolean",
+              "default": true
+            },
+            "render_opacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 1
+            }
+          },
+          "required": [],
+          "additionalProperties": false,
+          "default": {}
+        },
+        "slot": {
+          "$ref": "#/$defs/slot"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/node"
+          },
+          "maxItems": 1024,
+          "default": []
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "is_variable"
+      ],
+      "additionalProperties": false
+    },
+    "slotUniformGrid": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "UniformGrid"
+          ]
+        },
+        "horizontal_alignment": {
+          "type": "string",
+          "enum": [
+            "Fill",
+            "Left",
+            "Center",
+            "Right"
+          ],
+          "default": "Fill"
+        },
+        "vertical_alignment": {
+          "type": "string",
+          "enum": [
+            "Fill",
+            "Top",
+            "Center",
+            "Bottom"
+          ],
+          "default": "Fill"
+        },
+        "row": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1023,
+          "default": 0
+        },
+        "column": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1023,
+          "default": 0
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    "nodeUniformGridPanel": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "UniformGridPanel"
+          ]
+        },
+        "is_variable": {
+          "type": "boolean"
+        },
+        "properties": {
+          "type": "object",
+          "properties": {
+            "visibility": {
+              "type": "string",
+              "enum": [
+                "Visible",
+                "Collapsed",
+                "Hidden",
+                "HitTestInvisible",
+                "SelfHitTestInvisible"
+              ],
+              "default": "Visible"
+            },
+            "is_enabled": {
+              "type": "boolean",
+              "default": true
+            },
+            "render_opacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 1
+            },
+            "min_slot_width": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 16384,
+              "default": 0
+            },
+            "min_slot_height": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 16384,
+              "default": 0
+            },
+            "slot_padding": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000000
+              },
+              "minItems": 4,
+              "maxItems": 4,
+              "default": [
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          },
+          "required": [],
+          "additionalProperties": false,
+          "default": {}
+        },
+        "slot": {
+          "$ref": "#/$defs/slot"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/node"
+          },
+          "maxItems": 1024,
+          "default": []
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "is_variable"
+      ],
+      "additionalProperties": false
+    },
+    "slotStackBox": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "StackBox"
+          ]
+        },
+        "padding": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "minItems": 4,
+          "maxItems": 4,
+          "default": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "horizontal_alignment": {
+          "type": "string",
+          "enum": [
+            "Fill",
+            "Left",
+            "Center",
+            "Right"
+          ],
+          "default": "Fill"
+        },
+        "vertical_alignment": {
+          "type": "string",
+          "enum": [
+            "Fill",
+            "Top",
+            "Center",
+            "Bottom"
+          ],
+          "default": "Fill"
+        },
+        "size_rule": {
+          "type": "string",
+          "enum": [
+            "Auto",
+            "Fill"
+          ],
+          "default": "Auto"
+        },
+        "fill": {
+          "type": "number",
+          "minimum": 0.001,
+          "maximum": 1000,
+          "default": 1
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    "nodeStackBox": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "StackBox"
+          ]
+        },
+        "is_variable": {
+          "type": "boolean"
+        },
+        "properties": {
+          "type": "object",
+          "properties": {
+            "visibility": {
+              "type": "string",
+              "enum": [
+                "Visible",
+                "Collapsed",
+                "Hidden",
+                "HitTestInvisible",
+                "SelfHitTestInvisible"
+              ],
+              "default": "Visible"
+            },
+            "is_enabled": {
+              "type": "boolean",
+              "default": true
+            },
+            "render_opacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 1
+            },
+            "orientation": {
+              "type": "string",
+              "enum": [
+                "Horizontal",
+                "Vertical"
+              ],
+              "default": "Vertical"
+            }
+          },
+          "required": [],
+          "additionalProperties": false,
+          "default": {}
+        },
+        "slot": {
+          "$ref": "#/$defs/slot"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/node"
+          },
+          "maxItems": 1024,
+          "default": []
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "is_variable"
+      ],
+      "additionalProperties": false
+    },
+    "slotWidgetSwitcher": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "WidgetSwitcher"
+          ]
+        },
+        "padding": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "minItems": 4,
+          "maxItems": 4,
+          "default": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "horizontal_alignment": {
+          "type": "string",
+          "enum": [
+            "Fill",
+            "Left",
+            "Center",
+            "Right"
+          ],
+          "default": "Fill"
+        },
+        "vertical_alignment": {
+          "type": "string",
+          "enum": [
+            "Fill",
+            "Top",
+            "Center",
+            "Bottom"
+          ],
+          "default": "Fill"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    "nodeWidgetSwitcher": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "WidgetSwitcher"
+          ]
+        },
+        "is_variable": {
+          "type": "boolean"
+        },
+        "properties": {
+          "type": "object",
+          "properties": {
+            "visibility": {
+              "type": "string",
+              "enum": [
+                "Visible",
+                "Collapsed",
+                "Hidden",
+                "HitTestInvisible",
+                "SelfHitTestInvisible"
+              ],
+              "default": "Visible"
+            },
+            "is_enabled": {
+              "type": "boolean",
+              "default": true
+            },
+            "render_opacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 1
+            },
+            "active_index": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1023
+            }
+          },
+          "required": [],
+          "additionalProperties": false,
+          "default": {}
+        },
+        "slot": {
+          "$ref": "#/$defs/slot"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/node"
+          },
+          "maxItems": 1024,
+          "default": []
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "is_variable"
+      ],
+      "additionalProperties": false
+    },
+    "slotSafeZone": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "SafeZone"
+          ]
+        },
+        "padding": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "minItems": 4,
+          "maxItems": 4,
+          "default": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        "horizontal_alignment": {
+          "type": "string",
+          "enum": [
+            "Fill",
+            "Left",
+            "Center",
+            "Right"
+          ],
+          "default": "Fill"
+        },
+        "vertical_alignment": {
+          "type": "string",
+          "enum": [
+            "Fill",
+            "Top",
+            "Center",
+            "Bottom"
+          ],
+          "default": "Fill"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    "nodeSafeZone": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "SafeZone"
+          ]
+        },
+        "is_variable": {
+          "type": "boolean"
+        },
+        "properties": {
+          "type": "object",
+          "properties": {
+            "visibility": {
+              "type": "string",
+              "enum": [
+                "Visible",
+                "Collapsed",
+                "Hidden",
+                "HitTestInvisible",
+                "SelfHitTestInvisible"
+              ],
+              "default": "Visible"
+            },
+            "is_enabled": {
+              "type": "boolean",
+              "default": true
+            },
+            "render_opacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 1
+            },
+            "brush": {
+              "$ref": "#/$defs/brush"
+            },
+            "content_color": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "minItems": 4,
+              "maxItems": 4,
+              "default": [
+                1,
+                1,
+                1,
+                1
+              ]
+            },
+            "pad_left": {
+              "type": "boolean",
+              "default": true
+            },
+            "pad_right": {
+              "type": "boolean",
+              "default": true
+            },
+            "pad_top": {
+              "type": "boolean",
+              "default": true
+            },
+            "pad_bottom": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          "required": [],
+          "additionalProperties": false,
+          "default": {}
+        },
+        "slot": {
+          "$ref": "#/$defs/slot"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/node"
+          },
+          "maxItems": 1,
+          "default": []
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "is_variable"
+      ],
+      "additionalProperties": false
+    },
+    "slotNamedSlot": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "NamedSlot"
+          ]
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    "nodeNamedSlot": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "NamedSlot"
+          ]
+        },
+        "is_variable": {
+          "type": "boolean"
+        },
+        "properties": {
+          "type": "object",
+          "properties": {
+            "visibility": {
+              "type": "string",
+              "enum": [
+                "Visible",
+                "Collapsed",
+                "Hidden",
+                "HitTestInvisible",
+                "SelfHitTestInvisible"
+              ],
+              "default": "Visible"
+            },
+            "is_enabled": {
+              "type": "boolean",
+              "default": true
+            },
+            "render_opacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 1
+            }
+          },
+          "required": [],
+          "additionalProperties": false,
+          "default": {}
+        },
+        "slot": {
+          "$ref": "#/$defs/slot"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/node"
+          },
+          "maxItems": 1,
+          "default": []
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "is_variable"
+      ],
+      "additionalProperties": false
+    },
+    "slotUserWidget": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "UserWidget"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        }
+      },
+      "required": [
+        "type",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "nodeUserWidget": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "UserWidget"
+          ]
+        },
+        "is_variable": {
+          "type": "boolean"
+        },
+        "properties": {
+          "type": "object",
+          "properties": {
+            "visibility": {
+              "type": "string",
+              "enum": [
+                "Visible",
+                "Collapsed",
+                "Hidden",
+                "HitTestInvisible",
+                "SelfHitTestInvisible"
+              ],
+              "default": "Visible"
+            },
+            "is_enabled": {
+              "type": "boolean",
+              "default": true
+            },
+            "render_opacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 1
+            }
+          },
+          "required": [],
+          "additionalProperties": false,
+          "default": {}
+        },
+        "slot": {
+          "$ref": "#/$defs/slot"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/node"
+          },
+          "maxItems": 1024,
+          "default": []
+        },
+        "class_path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "is_variable",
+        "class_path"
+      ],
+      "additionalProperties": false
+    },
+    "nodeListView": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "ListView"
+          ]
+        },
+        "is_variable": {
+          "type": "boolean"
+        },
+        "properties": {
+          "type": "object",
+          "properties": {
+            "visibility": {
+              "type": "string",
+              "enum": [
+                "Visible",
+                "Collapsed",
+                "Hidden",
+                "HitTestInvisible",
+                "SelfHitTestInvisible"
+              ],
+              "default": "Visible"
+            },
+            "is_enabled": {
+              "type": "boolean",
+              "default": true
+            },
+            "render_opacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 1
+            },
+            "entry_spacing": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 16384
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "default": [
+                0,
+                0
+              ]
+            },
+            "selection_mode": {
+              "type": "string",
+              "enum": [
+                "None",
+                "Single",
+                "SingleToggle",
+                "Multi"
+              ],
+              "default": "Single"
+            },
+            "orientation": {
+              "type": "string",
+              "enum": [
+                "Vertical",
+                "Horizontal"
+              ],
+              "default": "Vertical"
+            },
+            "background_color": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "minItems": 4,
+              "maxItems": 4
+            }
+          },
+          "required": [],
+          "additionalProperties": false,
+          "default": {}
+        },
+        "slot": {
+          "$ref": "#/$defs/slot"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/node"
+          },
+          "maxItems": 0,
+          "default": []
+        },
+        "entry_class_path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "is_variable",
+        "entry_class_path"
+      ],
+      "additionalProperties": false
+    },
+    "nodeTileView": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "TileView"
+          ]
+        },
+        "is_variable": {
+          "type": "boolean"
+        },
+        "properties": {
+          "type": "object",
+          "properties": {
+            "visibility": {
+              "type": "string",
+              "enum": [
+                "Visible",
+                "Collapsed",
+                "Hidden",
+                "HitTestInvisible",
+                "SelfHitTestInvisible"
+              ],
+              "default": "Visible"
+            },
+            "is_enabled": {
+              "type": "boolean",
+              "default": true
+            },
+            "render_opacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 1
+            },
+            "entry_spacing": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 16384
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "default": [
+                0,
+                0
+              ]
+            },
+            "selection_mode": {
+              "type": "string",
+              "enum": [
+                "None",
+                "Single",
+                "SingleToggle",
+                "Multi"
+              ],
+              "default": "Single"
+            },
+            "orientation": {
+              "type": "string",
+              "enum": [
+                "Vertical",
+                "Horizontal"
+              ],
+              "default": "Vertical"
+            },
+            "entry_width": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 16384,
+              "default": 128
+            },
+            "entry_height": {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 16384,
+              "default": 128
+            }
+          },
+          "required": [],
+          "additionalProperties": false,
+          "default": {}
+        },
+        "slot": {
+          "$ref": "#/$defs/slot"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/node"
+          },
+          "maxItems": 0,
+          "default": []
+        },
+        "entry_class_path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "is_variable",
+        "entry_class_path"
+      ],
+      "additionalProperties": false
+    },
+    "nodeTreeView": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "TreeView"
+          ]
+        },
+        "is_variable": {
+          "type": "boolean"
+        },
+        "properties": {
+          "type": "object",
+          "properties": {
+            "visibility": {
+              "type": "string",
+              "enum": [
+                "Visible",
+                "Collapsed",
+                "Hidden",
+                "HitTestInvisible",
+                "SelfHitTestInvisible"
+              ],
+              "default": "Visible"
+            },
+            "is_enabled": {
+              "type": "boolean",
+              "default": true
+            },
+            "render_opacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 1
+            },
+            "entry_spacing": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 16384
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "default": [
+                0,
+                0
+              ]
+            },
+            "selection_mode": {
+              "type": "string",
+              "enum": [
+                "None",
+                "Single",
+                "SingleToggle",
+                "Multi"
+              ],
+              "default": "Single"
+            },
+            "background_color": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "minItems": 4,
+              "maxItems": 4
+            }
+          },
+          "required": [],
+          "additionalProperties": false,
+          "default": {}
+        },
+        "slot": {
+          "$ref": "#/$defs/slot"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/node"
+          },
+          "maxItems": 0,
+          "default": []
+        },
+        "entry_class_path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "is_variable",
+        "entry_class_path"
+      ],
+      "additionalProperties": false
+    },
+    "nodeDynamicEntryBox": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "DynamicEntryBox"
+          ]
+        },
+        "is_variable": {
+          "type": "boolean"
+        },
+        "properties": {
+          "type": "object",
+          "properties": {
+            "visibility": {
+              "type": "string",
+              "enum": [
+                "Visible",
+                "Collapsed",
+                "Hidden",
+                "HitTestInvisible",
+                "SelfHitTestInvisible"
+              ],
+              "default": "Visible"
+            },
+            "is_enabled": {
+              "type": "boolean",
+              "default": true
+            },
+            "render_opacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 1
+            },
+            "entry_spacing": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 16384
+              },
+              "minItems": 2,
+              "maxItems": 2,
+              "default": [
+                0,
+                0
+              ]
+            }
+          },
+          "required": [],
+          "additionalProperties": false,
+          "default": {}
+        },
+        "slot": {
+          "$ref": "#/$defs/slot"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/node"
+          },
+          "maxItems": 0,
+          "default": []
+        },
+        "entry_class_path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "is_variable",
+        "entry_class_path"
+      ],
+      "additionalProperties": false
     }
   }
 }

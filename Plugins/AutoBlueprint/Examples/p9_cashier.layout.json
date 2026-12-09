@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "asset": {
+    "package_path": "/Game/UI/AutoBlueprintTests/P9/WBP_Cashier"
+  },
+  "design": {
+    "width": 440,
+    "height": 200
+  },
+  "root": {
+    "type": "VerticalBox",
+    "name": "PageContent",
+    "is_variable": false,
+    "children": [
+      {
+        "type": "TextBlock",
+        "name": "Heading",
+        "is_variable": false,
+        "slot": {
+          "type": "VerticalBox"
+        },
+        "properties": {
+          "text": "Cashier"
+        }
+      },
+      {
+        "type": "UserWidget",
+        "name": "ConfirmAction",
+        "is_variable": true,
+        "slot": {
+          "type": "VerticalBox"
+        },
+        "class_path": "/Game/UI/AutoBlueprintTests/P9/WBP_Confirm.WBP_Confirm_C"
+      },
+      {
+        "type": "TextBlock",
+        "name": "StatusText",
+        "is_variable": true,
+        "slot": {
+          "type": "VerticalBox"
+        },
+        "properties": {
+          "text": "Clicks: 0"
+        }
+      }
+    ]
+  }
+}

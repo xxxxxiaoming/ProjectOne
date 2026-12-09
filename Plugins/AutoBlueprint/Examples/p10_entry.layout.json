@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "asset": {
+    "package_path": "/Game/UI/AutoBlueprintTests/P10/WBP_Row"
+  },
+  "design": {
+    "width": 128,
+    "height": 32
+  },
+  "root": {
+    "type": "TextBlock",
+    "name": "RowLabel",
+    "is_variable": true,
+    "properties": {
+      "text": "Preview",
+      "font_size": 18
+    }
+  }
+}

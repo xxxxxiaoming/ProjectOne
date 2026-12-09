@@ -1,0 +1,628 @@
+{
+  "schema_version": 1,
+  "asset": {
+    "package_path": "/Game/UI/AutoBlueprintTests/WBP_P8_Panels"
+  },
+  "design": {
+    "width": 680,
+    "height": 540
+  },
+  "root": {
+    "type": "CanvasPanel",
+    "name": "RootCanvas",
+    "is_variable": false,
+    "children": [
+      {
+        "name": "ScrollVertical",
+        "type": "ScrollBox",
+        "is_variable": true,
+        "properties": {
+          "scrollbar_visibility": "Hidden"
+        },
+        "slot": {
+          "type": "Canvas",
+          "offsets": [
+            20,
+            20,
+            300,
+            100
+          ]
+        },
+        "children": [
+          {
+            "name": "Line1",
+            "type": "TextBlock",
+            "is_variable": false,
+            "slot": {
+              "type": "ScrollBox",
+              "padding": [
+                6,
+                2,
+                0,
+                2
+              ],
+              "horizontal_alignment": "Left"
+            },
+            "properties": {
+              "text": "Vertical line 1",
+              "font_size": 20
+            }
+          },
+          {
+            "name": "Line2",
+            "type": "TextBlock",
+            "is_variable": false,
+            "slot": {
+              "type": "ScrollBox",
+              "padding": [
+                6,
+                2,
+                0,
+                2
+              ],
+              "horizontal_alignment": "Left"
+            },
+            "properties": {
+              "text": "Vertical line 2",
+              "font_size": 20
+            }
+          },
+          {
+            "name": "Line3",
+            "type": "TextBlock",
+            "is_variable": false,
+            "slot": {
+              "type": "ScrollBox",
+              "padding": [
+                6,
+                2,
+                0,
+                2
+              ],
+              "horizontal_alignment": "Left"
+            },
+            "properties": {
+              "text": "Vertical line 3",
+              "font_size": 20
+            }
+          },
+          {
+            "name": "Line4",
+            "type": "TextBlock",
+            "is_variable": false,
+            "slot": {
+              "type": "ScrollBox",
+              "padding": [
+                6,
+                2,
+                0,
+                2
+              ],
+              "horizontal_alignment": "Left"
+            },
+            "properties": {
+              "text": "Vertical line 4",
+              "font_size": 20
+            }
+          },
+          {
+            "name": "Line5",
+            "type": "TextBlock",
+            "is_variable": false,
+            "slot": {
+              "type": "ScrollBox",
+              "padding": [
+                6,
+                2,
+                0,
+                2
+              ],
+              "horizontal_alignment": "Left"
+            },
+            "properties": {
+              "text": "Vertical line 5",
+              "font_size": 20
+            }
+          },
+          {
+            "name": "Line6",
+            "type": "TextBlock",
+            "is_variable": false,
+            "slot": {
+              "type": "ScrollBox",
+              "padding": [
+                6,
+                2,
+                0,
+                2
+              ],
+              "horizontal_alignment": "Left"
+            },
+            "properties": {
+              "text": "Vertical line 6",
+              "font_size": 20
+            }
+          }
+        ]
+      },
+      {
+        "name": "ScrollHorizontal",
+        "type": "ScrollBox",
+        "is_variable": true,
+        "properties": {
+          "orientation": "Horizontal",
+          "scrollbar_visibility": "Visible"
+        },
+        "slot": {
+          "type": "Canvas",
+          "offsets": [
+            340,
+            20,
+            280,
+            100
+          ]
+        },
+        "children": [
+          {
+            "name": "Column1",
+            "type": "TextBlock",
+            "is_variable": false,
+            "slot": {
+              "type": "ScrollBox",
+              "padding": [
+                12,
+                0,
+                12,
+                0
+              ]
+            },
+            "properties": {
+              "text": "Column 1",
+              "font_size": 20
+            }
+          },
+          {
+            "name": "Column2",
+            "type": "TextBlock",
+            "is_variable": false,
+            "slot": {
+              "type": "ScrollBox",
+              "padding": [
+                12,
+                0,
+                12,
+                0
+              ]
+            },
+            "properties": {
+              "text": "Column 2",
+              "font_size": 20
+            }
+          },
+          {
+            "name": "Column3",
+            "type": "TextBlock",
+            "is_variable": false,
+            "slot": {
+              "type": "ScrollBox",
+              "padding": [
+                12,
+                0,
+                12,
+                0
+              ]
+            },
+            "properties": {
+              "text": "Column 3",
+              "font_size": 20
+            }
+          },
+          {
+            "name": "Column4",
+            "type": "TextBlock",
+            "is_variable": false,
+            "slot": {
+              "type": "ScrollBox",
+              "padding": [
+                12,
+                0,
+                12,
+                0
+              ]
+            },
+            "properties": {
+              "text": "Column 4",
+              "font_size": 20
+            }
+          },
+          {
+            "name": "Column5",
+            "type": "TextBlock",
+            "is_variable": false,
+            "slot": {
+              "type": "ScrollBox",
+              "padding": [
+                12,
+                0,
+                12,
+                0
+              ]
+            },
+            "properties": {
+              "text": "Column 5",
+              "font_size": 20
+            }
+          }
+        ]
+      },
+      {
+        "name": "WrappedLabels",
+        "type": "WrapBox",
+        "is_variable": true,
+        "properties": {
+          "inner_slot_padding": [
+            10,
+            6
+          ],
+          "wrap_size": 190
+        },
+        "slot": {
+          "type": "Canvas",
+          "offsets": [
+            20,
+            150,
+            280,
+            130
+          ]
+        },
+        "children": [
+          {
+            "name": "Tag1",
+            "type": "TextBlock",
+            "is_variable": false,
+            "slot": {
+              "type": "WrapBox",
+              "padding": [
+                4,
+                1,
+                4,
+                1
+              ],
+              "vertical_alignment": "Center"
+            },
+            "properties": {
+              "text": "Tag 1",
+              "font_size": 20
+            }
+          },
+          {
+            "name": "Tag2",
+            "type": "TextBlock",
+            "is_variable": false,
+            "slot": {
+              "type": "WrapBox",
+              "padding": [
+                4,
+                1,
+                4,
+                1
+              ],
+              "vertical_alignment": "Center"
+            },
+            "properties": {
+              "text": "Tag 2",
+              "font_size": 20
+            }
+          },
+          {
+            "name": "Tag3",
+            "type": "TextBlock",
+            "is_variable": false,
+            "slot": {
+              "type": "WrapBox",
+              "padding": [
+                4,
+                1,
+                4,
+                1
+              ],
+              "vertical_alignment": "Center"
+            },
+            "properties": {
+              "text": "Tag 3",
+              "font_size": 20
+            }
+          },
+          {
+            "name": "Tag4",
+            "type": "TextBlock",
+            "is_variable": false,
+            "slot": {
+              "type": "WrapBox",
+              "padding": [
+                4,
+                1,
+                4,
+                1
+              ],
+              "vertical_alignment": "Center"
+            },
+            "properties": {
+              "text": "Tag 4",
+              "font_size": 20
+            }
+          }
+        ]
+      },
+      {
+        "name": "SpannedCells",
+        "type": "GridPanel",
+        "is_variable": true,
+        "properties": {},
+        "slot": {
+          "type": "Canvas",
+          "offsets": [
+            340,
+            150,
+            280,
+            110
+          ]
+        },
+        "children": [
+          {
+            "name": "GridTitle",
+            "type": "TextBlock",
+            "is_variable": false,
+            "slot": {
+              "type": "Grid",
+              "column_span": 2,
+              "padding": [
+                4,
+                2,
+                4,
+                2
+              ]
+            },
+            "properties": {
+              "text": "Two columns",
+              "font_size": 20
+            }
+          },
+          {
+            "name": "GridLeft",
+            "type": "TextBlock",
+            "is_variable": false,
+            "slot": {
+              "type": "Grid",
+              "row": 1,
+              "row_span": 2
+            },
+            "properties": {
+              "text": "Left",
+              "font_size": 20
+            }
+          },
+          {
+            "name": "GridRight",
+            "type": "TextBlock",
+            "is_variable": false,
+            "slot": {
+              "type": "Grid",
+              "row": 1,
+              "column": 1
+            },
+            "properties": {
+              "text": "Right",
+              "font_size": 20
+            }
+          }
+        ]
+      },
+      {
+        "name": "EqualCells",
+        "type": "UniformGridPanel",
+        "is_variable": true,
+        "properties": {
+          "min_slot_width": 100,
+          "min_slot_height": 40,
+          "slot_padding": [
+            5,
+            2,
+            5,
+            2
+          ]
+        },
+        "slot": {
+          "type": "Canvas",
+          "offsets": [
+            20,
+            310,
+            300,
+            90
+          ]
+        },
+        "children": [
+          {
+            "name": "CellA",
+            "type": "TextBlock",
+            "is_variable": false,
+            "slot": {
+              "type": "UniformGrid"
+            },
+            "properties": {
+              "text": "Cell A",
+              "font_size": 20
+            }
+          },
+          {
+            "name": "CellB",
+            "type": "TextBlock",
+            "is_variable": false,
+            "slot": {
+              "type": "UniformGrid",
+              "column": 1,
+              "horizontal_alignment": "Right"
+            },
+            "properties": {
+              "text": "Cell B",
+              "font_size": 20
+            }
+          }
+        ]
+      },
+      {
+        "name": "StackedActions",
+        "type": "StackBox",
+        "is_variable": true,
+        "properties": {
+          "orientation": "Horizontal"
+        },
+        "slot": {
+          "type": "Canvas",
+          "offsets": [
+            340,
+            310,
+            280,
+            90
+          ]
+        },
+        "children": [
+          {
+            "name": "ActionA",
+            "type": "TextBlock",
+            "is_variable": false,
+            "slot": {
+              "type": "StackBox"
+            },
+            "properties": {
+              "text": "Auto",
+              "font_size": 20
+            }
+          },
+          {
+            "name": "ActionB",
+            "type": "TextBlock",
+            "is_variable": false,
+            "slot": {
+              "type": "StackBox",
+              "size_rule": "Fill",
+              "fill": 2,
+              "padding": [
+                8,
+                0,
+                0,
+                0
+              ]
+            },
+            "properties": {
+              "text": "Fill",
+              "font_size": 20
+            }
+          }
+        ]
+      },
+      {
+        "name": "Pages",
+        "type": "WidgetSwitcher",
+        "is_variable": true,
+        "properties": {
+          "active_index": 1
+        },
+        "slot": {
+          "type": "Canvas",
+          "offsets": [
+            20,
+            440,
+            300,
+            80
+          ]
+        },
+        "children": [
+          {
+            "name": "FirstPage",
+            "type": "TextBlock",
+            "is_variable": false,
+            "slot": {
+              "type": "WidgetSwitcher"
+            },
+            "properties": {
+              "text": "First page",
+              "font_size": 20
+            }
+          },
+          {
+            "name": "SecondPage",
+            "type": "TextBlock",
+            "is_variable": false,
+            "slot": {
+              "type": "WidgetSwitcher",
+              "padding": [
+                7,
+                2,
+                0,
+                0
+              ]
+            },
+            "properties": {
+              "text": "Second page",
+              "font_size": 20
+            }
+          }
+        ]
+      },
+      {
+        "name": "SafeEdges",
+        "type": "SafeZone",
+        "is_variable": true,
+        "properties": {
+          "pad_left": false,
+          "pad_right": true,
+          "pad_top": true,
+          "pad_bottom": false,
+          "visibility": "HitTestInvisible"
+        },
+        "slot": {
+          "type": "Canvas",
+          "offsets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "anchors": {
+            "min": [
+              0,
+              0
+            ],
+            "max": [
+              1,
+              1
+            ]
+          }
+        },
+        "children": [
+          {
+            "name": "SafeLabel",
+            "type": "TextBlock",
+            "is_variable": false,
+            "slot": {
+              "type": "SafeZone",
+              "padding": [
+                6,
+                4,
+                6,
+                4
+              ],
+              "horizontal_alignment": "Right",
+              "vertical_alignment": "Bottom"
+            },
+            "properties": {
+              "text": "Safe area",
+              "font_size": 20
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

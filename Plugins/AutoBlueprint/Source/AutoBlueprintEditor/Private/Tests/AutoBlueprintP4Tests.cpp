@@ -485,7 +485,7 @@ bool FAutoBlueprintP4PreflightTest::RunTest(const FString& Parameters)
 		{
 			const TSharedPtr<FJsonObject> Root = Fixture.Input->GetObjectField(TEXT("root"));
 
-			Root->SetStringField(TEXT("type"), TEXT("ListView"));
+			Root->SetStringField(TEXT("type"), TEXT("RichTextBlock"));
 			Root->SetArrayField(TEXT("children"), TArray<TSharedPtr<FJsonValue>>());
 			Expected = TEXT("UNSUPPORTED_WIDGET");
 		}

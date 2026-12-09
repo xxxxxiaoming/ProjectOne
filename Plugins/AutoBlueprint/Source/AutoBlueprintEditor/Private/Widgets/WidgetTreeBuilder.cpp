@@ -2,12 +2,14 @@
 
 #include "AutoBlueprintTypes.h"
 #include "Blueprint/WidgetTree.h"
+#include "Blueprint/UserWidget.h"
 #include "Components/PanelWidget.h"
 #include "Components/PanelSlot.h"
 #include "Components/Widget.h"
 #include "Layout/LayoutSpec.h"
 #include "WidgetBlueprint.h"
 #include "Widgets/WidgetBuildHandlers.h"
+#include "Widgets/EntryWidgetTemplate.h"
 #include "Widgets/WidgetTypeRegistry.h"
 
 namespace AutoBlueprint
@@ -37,10 +39,10 @@ namespace AutoBlueprint
 			}
 
 			// Data-driven widgets need a separate item/entry strategy, never the AddChild traversal.
-			if (Type->Children == EChildPolicy::DataDriven)
+			if (Type->Children == EChildPolicy::DataDriven && !Node.Children.IsEmpty())
 			{
-				AddDiagnostic(Diagnostics, Node, TEXT("BUILD_CHILD_POLICY_NOT_IMPLEMENTED"),
-					TEXT("Data-driven widgets require a dedicated item/entry build strategy."));
+				AddDiagnostic(Diagnostics, Node, TEXT("INVALID_CHILD_COUNT"),
+					TEXT("Runtime entry containers cannot contain layout children."));
 				return false;
 			}
 
@@ -60,11 +62,24 @@ namespace AutoBlueprint
 			return true;
 		}
 
-		UWidget* ConstructNode(UWidgetTree& Tree, const FLayoutNode& Node, UPanelWidget* Parent,
+		UWidget* ConstructNode(UWidgetTree& Tree, const FLayoutNode& Node, UWidget* Parent,
 			const FWidgetTypeDescriptor* ParentType, const FResolvedResources& Resources, TArray<FAutoBlueprintDiagnostic>& Diagnostics)
 		{
 			const FWidgetTypeDescriptor* Type = FindWidgetType(Node.Type);
-			UWidget* Widget = Tree.ConstructWidget<UWidget>(Type->GetClass(), Node.Name);
+
+			// Resource resolution can run editor callbacks after preflight, including class reinstancing.
+			if ((Type->Children == EChildPolicy::NamedSlots || Type->Children == EChildPolicy::DataDriven)
+				&& (!Node.ReferencedClass.IsValid()
+				|| Node.ReferencedClass->HasAnyClassFlags(CLASS_Abstract | CLASS_Deprecated | CLASS_NewerVersionExists)))
+			{
+				AddDiagnostic(Diagnostics, Node, TEXT("WIDGET_CLASS_NOT_READY"), TEXT("The component class changed during generation."));
+				return nullptr;
+			}
+
+			// Construct a designer template. CreateWidget would initialize the reused class in the editor.
+			UWidget* Widget = Type->Children == EChildPolicy::NamedSlots
+				? NewObject<UUserWidget>(&Tree, Node.ReferencedClass.Get(), Node.Name, RF_Transactional)
+				: Tree.ConstructWidget<UWidget>(Type->GetClass(), Node.Name);
 
 			if (!Widget)
 			{
@@ -73,9 +88,17 @@ namespace AutoBlueprint
 			}
 
 			// Attach immediately so the Blueprint-owned tree retains every successfully created template.
-			if (Parent)
+			if (ParentType && ParentType->Children == EChildPolicy::NamedSlots)
 			{
-				UPanelSlot* Slot = Parent->AddChild(Widget);
+				UUserWidget* Host = CastChecked<UUserWidget>(Parent);
+				const FName SlotName(*Node.Slot.Fields.FindChecked(TEXT("name"))->String);
+
+				Host->SetContentForSlot(SlotName, Widget);
+			}
+			else if (Parent)
+			{
+				UPanelWidget* Panel = Cast<UPanelWidget>(Parent);
+				UPanelSlot* Slot = Panel ? Panel->AddChild(Widget) : nullptr;
 
 				if (!Slot || !ParentType->ApplyChildSlot || !ParentType->ApplyChildSlot(*Slot, Node.Slot))
 				{
@@ -89,19 +112,34 @@ namespace AutoBlueprint
 			}
 
 			ApplyCommonWidgetProperties(*Widget, Node);
+			if (Type->Children == EChildPolicy::DataDriven)
+			{
+				if (!ConfigureEntryWidgetTemplate(*Widget, Node))
+				{
+					AddDiagnostic(Diagnostics, Node, TEXT("ENTRY_TEMPLATE_PROPERTY_UNAVAILABLE"),
+						TEXT("The native UMG entry template does not expose the expected UE 5.3 properties."));
+					return nullptr;
+				}
+
+				return Widget;
+			}
+
 			if (Type->ApplyProperties)
 			{
 				Type->ApplyProperties(*Widget, Node, Resources);
 			}
 
-			UPanelWidget* Panel = Cast<UPanelWidget>(Widget);
-
 			for (const FLayoutNode& Child : Node.Children)
 			{
-				if (!Panel || !ConstructNode(Tree, Child, Panel, Type, Resources, Diagnostics))
+				if (!ConstructNode(Tree, Child, Widget, Type, Resources, Diagnostics))
 				{
 					return nullptr;
 				}
+			}
+
+			if (Type->AfterChildren)
+			{
+				Type->AfterChildren(*Widget, Node);
 			}
 
 			return Widget;

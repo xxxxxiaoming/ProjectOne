@@ -578,7 +578,7 @@ bool FAutoBlueprintP5InvalidTest::RunTest(const FString& Parameters)
 		}
 		else if (Case == 5)
 		{
-			Scale->SetStringField(TEXT("type"), TEXT("ListView"));
+			Scale->SetStringField(TEXT("type"), TEXT("RichTextBlock"));
 			Expected = TEXT("UNSUPPORTED_WIDGET");
 		}
 		else if (Case == 6)

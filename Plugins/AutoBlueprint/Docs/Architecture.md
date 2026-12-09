@@ -1,6 +1,6 @@
 # AutoBlueprint 项目插件架构设计草案
 
-本方案用于在 ProjectOne 项目内实现 AutoBlueprint 编辑器插件：通过 Lua + UnLua 调用 C++ 编辑器核心，把经过审阅的 JSON 布局配置转换为标准 User Widget Blueprint `.uasset`，在 UMG Designer 中打开即可查看和编辑控件树。目标版本为 UE 5.3.2、UnLua 2.3.6，首版以 Win64 Editor 为验证基线。版本为 0.13 草案，更新日期 2026-12-01。P0–P7 已由用户本地验证通过。P7 收银界面验收记录见 `P7-Validation.md` 第 5 节（提交 `d36c1be`）。
+本方案用于在 ProjectOne 项目内实现 AutoBlueprint 编辑器插件：通过 Lua + UnLua 调用 C++ 编辑器核心，把经过审阅的 JSON 布局配置转换为标准 User Widget Blueprint `.uasset`，在 UMG Designer 中打开即可查看和编辑控件树。目标版本为 UE 5.3.2、UnLua 2.3.6，首版以 Win64 Editor 为验证基线。版本为 0.17 草案，更新日期 2026-12-07。P0–P10 已由用户本地验证通过。P7 收银界面验收记录见 `P7-Validation.md` 第 5 节（提交 `d36c1be`）。
 
 ## 1 范围与待确认项
 
@@ -14,7 +14,7 @@
 | 插件位置 | `ProjectOne/Plugins/AutoBlueprint/` |
 | 资产位置 | 项目 `/Game/UI/...`，对应 `ProjectOne/Content/UI/...` |
 | 重复生成 | 首版 CreateOnly；覆盖重建和保留人工修改的更新作为后续独立能力 |
-| 当前实现 | P0–P7 已本地验证通过。详见 [P7 验证说明](P7-Validation.md) |
+| 当前实现 | P0–P10 已本地验证通过。P10 四种动态条目容器已完成本地验收。详见 [P10 验证说明](P10-Validation.md) |
 
 这里的“直接可用”指蓝图能够成功编译、保存、重新打开、实例化并通过 `AddToViewport` 显示。原生按钮可呈现常规交互样式，点击之后的游戏业务行为由后续逻辑实现。
 
@@ -504,7 +504,7 @@ print("Generated: " .. result.TargetAssetPath)
 
 ### P5 容器与 Slot 实现
 
-11 类约定控件均通过 WidgetTypeRegistry 登记处理器。Overlay/HorizontalBox/VerticalBox 使用原生面板，Border/SizeBox/ScaleBox 使用原生单子容器，Spacer 为叶子；父控件决定 Slot，Padding/Alignment 和 Box Auto/Fill 映射集中在 WidgetBuildHandlers。SizeBox 区分省略覆盖与显式零，ScaleBox 支持协议缩放枚举，但原生子 Slot 无 Padding：非零值在预检中明确拒绝，用户可显式增加 Border/SizeBox。DataDriven 类别保留独立策略边界，普通遍历拒绝该类别，不把未来 ListView 当作普通面板。能力矩阵、兼容负例调整及验收以 [P5-Validation.md](P5-Validation.md) 为准。
+11 类约定控件均通过 WidgetTypeRegistry 登记处理器。Overlay/HorizontalBox/VerticalBox 使用原生面板，Border/SizeBox/ScaleBox 使用原生单子容器，Spacer 为叶子；父控件决定 Slot，Padding/Alignment 和 Box Auto/Fill 映射集中在 WidgetBuildHandlers。SizeBox 区分省略覆盖与显式零，ScaleBox 支持协议缩放枚举，但原生子 Slot 无 Padding：非零值在预检中明确拒绝，用户可显式增加 Border/SizeBox。P5 当时为 DataDriven 类别预留了独立策略，后续实现见 P10。能力矩阵、兼容负例调整及验收以 [P5-Validation.md](P5-Validation.md) 为准。
 
 
 ### P6 脚本结果与可靠性验证
@@ -512,3 +512,15 @@ print("Generated: " .. result.TargetAssetPath)
 `FAutoBlueprintLuaRunResult.Operations` 按完成顺序保留本次脚本进入子系统的 Build/Generate 调用结果；每条包含入口名称与独立的 `FAutoBlueprintGenerationResult`。旧 Build 结果放在 Widget 内，资源数组为空；Smoke 成功委托 BuildWidgetBlueprint，只记录一次。脚本异常不会丢弃已完成的生成记录，也不会回滚已保存包。宿主 bSuccess 只表示脚本完成，资产状态逐条读取。记录为值副本，不持有 UObject 或 VM；子系统在结束时转交记录并清空，控制台同时列出各资产状态与已有报告路径。没有新增批量执行或磁盘脚本汇总报告。
 
 P6 测试覆盖保存后抛错、部分保存后正常/异常结束、脏资产及保存前冲突保护、源文件重查、缓存 GC 生命周期、上下文拒绝和真实 Lua 读取返回记录。环境初始化错误使用仅开发测试可用的实例级开关验证缺少 state 的处理分支，不模拟构造器内部致命内存耗尽。PIE/SIE 期间拒绝生成、实际游戏 Lua 启动与运行、编辑器退出与重开均已通过人工验收。能力边界及当前检查状态以 [P6-Validation.md](P6-Validation.md) 第 5 节为准。
+
+### P8 基础布局与滚动
+
+七种新增容器沿用同一 Schema、类型注册表、原生 WidgetTree 和编译保存流程。ScrollBox、WrapBox、GridPanel、UniformGridPanel、StackBox 和 WidgetSwitcher 按 JSON 顺序挂载子项，SafeZone 最多接受一个直接子项。父容器创建原生 Slot 并应用其专属字段。WidgetSwitcher 在预检中检查显式页索引，生成时通过注册的子项完成回调选择初始页。属性与默认值、示例、检查记录见 [P8-Validation.md](P8-Validation.md)。
+
+### P9 蓝图类引用与实例插槽
+
+Schema v1 用 UserWidget 节点引用已保存的项目 Widget Blueprint 生成类。只读预检在资源导入前解析类，在本次验证中复用查询结果，并按实例公开的插槽名校验子项。布局持有解析成功的类直到生成结束。构建时在父 WidgetTree 下创建指定类的 Designer 模板，将外部插槽内容绑定在此实例上，UMG 在运行时实例化原组件的控件树和行为。NamedSlot 节点可在组件内声明可替换的默认内容。记录、样例和已支持字段见 [P9-Validation.md](P9-Validation.md)。
+
+### P10 运行时条目容器
+
+布局把 entry_class_path 解析为已保存的 Widget Blueprint 生成类。预检对三种虚拟化视图校验 UserObjectListEntry 接口，DynamicEntryBox 接受普通条目蓝图。构建器在原生容器模板上保存条目类硬引用，条目数量与内容由运行时的数据源或 Create Entry 调用决定。项目测试界面的树数据和点击脚本随游戏运行，资产生成与模板属性写入仍在 Editor 模块内。验收以 [P10-Validation.md](P10-Validation.md) 第 5 节为准。
