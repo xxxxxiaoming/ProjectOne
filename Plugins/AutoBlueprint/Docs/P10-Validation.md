@@ -1,6 +1,6 @@
 # P10 动态列表与条目容器
 
-P10 在 Schema v1 中加入 ListView、TileView、TreeView 和 DynamicEntryBox。用户本地验收以第 5 节为准。
+P10 在 Schema v1 中加入 ListView、TileView、TreeView 和 DynamicEntryBox。UE 5.3.2 本地验收已通过，记录见第 5 节（提交 `d234472`）。
 
 ## 1 编译、生成和绑定样例
 
