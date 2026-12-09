@@ -35,7 +35,7 @@ AutoBlueprint.BindLayout /Game/UI/AutoBlueprintTests/P7Cashier/WBP_P7_CashierMai
 | 检查 | 状态 |
 | --- | --- |
 | 首版简化方案 | 已确认 |
-| 离线回归 | 9 个 Lua 测试脚本和 4 个 Python 检查脚本通过 |
+| 离线回归 | 8 个 Lua 测试脚本和 4 个 Python 检查脚本通过 |
 | UE 自动化：临时布局回写与拒绝场景 | 已添加，待本地执行 |
 | UE 5.3.2 保存提示与文件写入 | 待本地验收 |
 | P7 往返及失败场景 | 待本地验收 |
