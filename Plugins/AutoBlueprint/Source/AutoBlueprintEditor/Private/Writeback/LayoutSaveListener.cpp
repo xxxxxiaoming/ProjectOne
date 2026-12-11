@@ -54,7 +54,7 @@ namespace AutoBlueprint
 		}
 
 		const UAutoBlueprintSubsystem* Subsystem = GEditor->GetEditorSubsystem<UAutoBlueprintSubsystem>();
-		const FString Relative = BoundLayoutSource(*Blueprint);
+		const FString Relative = GetBoundLayoutSource(*Blueprint);
 
 		if (Subsystem && !Subsystem->IsBuildingLayout() && !Relative.IsEmpty())
 		{
@@ -93,7 +93,7 @@ namespace AutoBlueprint
 		{
 			UWidgetBlueprint* Blueprint = Item.Blueprint.Get();
 
-			if (!Blueprint || Blueprint->GetOutermost()->IsDirty() || BoundLayoutSource(*Blueprint) != Item.Relative
+			if (!Blueprint || Blueprint->GetOutermost()->IsDirty() || GetBoundLayoutSource(*Blueprint) != Item.Relative
 				|| IsEngineExitRequested() || !FSlateApplication::IsInitialized())
 			{
 				continue;

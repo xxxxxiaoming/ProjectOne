@@ -134,7 +134,7 @@ namespace AutoBlueprint::LayoutTemplate
 			|| (Slot && Slot->GetClass() == UPanelSlot::StaticClass());
 	}
 
-	void ReadProperties(FJsonObject& Node, UWidget& Widget)
+	void WriteWidgetPropertiesToJson(FJsonObject& Node, UWidget& Widget)
 	{
 		const FObject* Existing = nullptr;
 		FObject Props = Node.TryGetObjectField(TEXT("properties"), Existing) ? *Existing : MakeShared<FJsonObject>();
@@ -197,7 +197,7 @@ namespace AutoBlueprint::LayoutTemplate
 			return false;
 		}
 
-		ReadProperties(Node, *Widget);
+		WriteWidgetPropertiesToJson(Node, *Widget);
 
 		const TArray<TSharedPtr<FJsonValue>>* Children = nullptr;
 		const int32 Count = Node.TryGetArrayField(TEXT("children"), Children) ? Children->Num() : 0;

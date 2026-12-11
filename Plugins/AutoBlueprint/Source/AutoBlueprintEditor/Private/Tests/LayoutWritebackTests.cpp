@@ -64,7 +64,7 @@ bool FAutoBlueprintLayoutWritebackTest::RunTest(const FString& Parameters)
 		Blueprint->GetOutermost()->SetDirtyFlag(false);
 	};
 
-	if (!TestTrue(TEXT("Compiled with source binding"), Result.bCompiled && AutoBlueprint::BoundLayoutSource(*Blueprint) == Relative))
+	if (!TestTrue(TEXT("Compiled with source binding"), Result.bCompiled && AutoBlueprint::GetBoundLayoutSource(*Blueprint) == Relative))
 	{
 		return false;
 	}

@@ -492,6 +492,7 @@ bool ParseLayoutDocument(const FString& Json, TSharedPtr<FJsonObject>& Document,
 
 bool ValidateWritebackDocument(const TSharedPtr<FJsonObject>& Document, FAutoBlueprintValidationResult& Result)
 {
+	// Validate if this layout.json(Document) obeys the rules in layout.schema.json
 	if (!ValidateLayoutStructure(Document, Result))
 	{
 		return false;

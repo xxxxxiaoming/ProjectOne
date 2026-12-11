@@ -104,7 +104,7 @@ namespace AutoBlueprint
 		Meta->SetValue(&Blueprint, WritebackFile::OwnerKey, *Blueprint.GetPathName());
 	}
 
-	FString BoundLayoutSource(UWidgetBlueprint& Blueprint)
+	FString GetBoundLayoutSource(UWidgetBlueprint& Blueprint)
 	{
 		UPackage* Package = Blueprint.GetOutermost();
 
@@ -133,7 +133,7 @@ namespace AutoBlueprint
 	{
 		FString Candidate;
 
-		if (Blueprint.GetOutermost()->IsDirty() || Relative.IsEmpty() || BoundLayoutSource(Blueprint) != Relative)
+		if (Blueprint.GetOutermost()->IsDirty() || Relative.IsEmpty() || GetBoundLayoutSource(Blueprint) != Relative)
 		{
 			Error = TEXT("蓝图或来源关联已变更，请重新保存蓝图。");
 			return false;
@@ -183,7 +183,7 @@ namespace AutoBlueprint
 
 		FString Latest;
 
-		if (Blueprint.GetOutermost()->IsDirty() || !BoundLayoutSource(Blueprint).Equals(Relative, ESearchCase::CaseSensitive)
+		if (Blueprint.GetOutermost()->IsDirty() || !GetBoundLayoutSource(Blueprint).Equals(Relative, ESearchCase::CaseSensitive)
 			|| !WritebackFile::Read(Relative, Latest, Error) || !Latest.Equals(Original, ESearchCase::CaseSensitive))
 		{
 			Error = TEXT("源布局刚刚发生变更或已不可读，请重新保存并确认。");

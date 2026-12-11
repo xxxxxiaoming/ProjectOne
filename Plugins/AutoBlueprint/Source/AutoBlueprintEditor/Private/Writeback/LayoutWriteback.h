@@ -7,7 +7,7 @@ class UWidgetBlueprint;
 namespace AutoBlueprint
 {
 	void BindLayoutSource(UWidgetBlueprint& Blueprint, const FString& Relative);
-	FString BoundLayoutSource(UWidgetBlueprint& Blueprint);
+	FString GetBoundLayoutSource(UWidgetBlueprint& Blueprint);
 
 	/** Reads the existing document and projects only supported template values into it. */
 	bool PrepareLayoutWriteback(UWidgetBlueprint& Blueprint, const FString& Relative, FString& Candidate, FString& Error);
