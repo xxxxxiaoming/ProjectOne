@@ -20,6 +20,10 @@ def check(document, valid):
 for path in (root / 'Examples').glob('*.json'):
     # invalid_slot and duplicate_name are structurally legal; UE semantics must reject them.
     check(json.loads(path.read_text()), True)
+fractional = copy.deepcopy(base)
+fractional["root"]["children"][0]["properties"]["font_size"] = 32.25
+check(fractional, True)
+
 for path, value in [
     (['schema_version'], 2), (['schema_version'], True),
     (['unknown'], 1), (['design', 'width'], 0),
@@ -31,7 +35,7 @@ for path, value in [
     (['resources'], {'pic': {'object_path': '/Game/T.T', 'source_file': 'Content/UI/p.png', 'package_path': '/Game/UI/T'}}),
     (['resources'], {'pic': {'source_file': 'Content/UI/p.png'}}),
     (['root', 'children', 0, 'slot', 'anchors'], {'min': [0, 0], 'max': [2, 1]}),
-    (['root', 'children', 0, 'properties', 'font_size'], 12.5),
+    (['root', 'children', 0, 'properties', 'font_size'], 1000.25),
     (['root', 'children', 1, 'properties'], {'style': {'focused': {'resource': 'pic'}}}),
     (['root', 'children', 0, 'slot', 'typo'], 0),
 ]:

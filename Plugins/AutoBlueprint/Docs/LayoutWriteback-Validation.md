@@ -27,7 +27,7 @@ AutoBlueprint.BindLayout /Game/UI/AutoBlueprintTests/P7Cashier/WBP_P7_CashierMai
 | 操作 | 预期结果 |
 | --- | --- |
 | 记下 JSON 中 `TXT_Paid` 的原字号。在 Designer 改为另一个值并保存，在弹窗核对路径，选「否」。 | 重新打开蓝图能看到新字号。和本次保存前相比，JSON 文件字节一致。 |
-| 再将字号改为 64（若当前已是 64，选另一个值），将 `BTN_Confirm` 的 Canvas Slot 的 Position X 增加 10。保存并选「是」。 | `TXT_Paid.properties.font_size` 等于刚设的字号，`BTN_Confirm.slot.offsets[0]` 等于新的 Position X。按控件名在 JSON 中查找。原有 `resources` 声明、设计尺寸和目标包名均保留。 |
+| 再将 Designer 字号改为 43（若当前已是 43，先改为其他值），将 `BTN_Confirm` 的 Canvas Slot 的 Position X 增加 10。保存并选「是」。 | `TXT_Paid.properties.font_size` 保存 UE 原生字号。项目使用默认 72 DPI 时，Designer 的 43 对应 JSON 的 32.25；重新生成后 Designer 应显示 43，`BTN_Confirm.slot.offsets[0]` 等于新的 Position X。按控件名在 JSON 中查找。原有 `resources` 声明、设计尺寸和目标包名均保留。 |
 | 重启编辑器，再修改并保存同一蓝图。 | 弹窗仍显示同一源文件，选择「否」即可结束。 |
 
 验证重新生成时，将已回写的 JSON 复制到 `UIBlueprintLayouts/p7_writeback_review.layout.json`。在**副本**中将 `asset.package_path` 改为尚未使用的包名。若贴图已导入而资源仍写作 `source_file` 和 `package_path`，在副本中使用这些已有贴图的 `object_path`，以满足生成入口的 CreateOnly 要求。

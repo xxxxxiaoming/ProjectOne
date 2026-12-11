@@ -89,7 +89,7 @@ bool FAutoBlueprintLayoutWritebackTest::RunTest(const FString& Parameters)
 
 	FSlateFontInfo Font = Caption->GetFont();
 
-	Font.Size = 64;
+	Font.Size = 32.25f;
 	Caption->SetFont(Font);
 	Frame->ClearWidthOverride();
 	Frame->SetHeightOverride(0);
@@ -117,7 +117,7 @@ bool FAutoBlueprintLayoutWritebackTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Stretched-axis trailing offset"), FrameNode->GetObjectField(TEXT("slot"))->GetArrayField(TEXT("offsets"))[2]->AsNumber() == -7);
 	TestFalse(TEXT("Cleared override removed"), Props->HasField(TEXT("width_override")));
 	TestTrue(TEXT("Explicit zero kept"), Props->HasField(TEXT("height_override")) && Props->GetNumberField(TEXT("height_override")) == 0);
-	TestTrue(TEXT("Font and authored text"), Text->GetNumberField(TEXT("font_size")) == 64 && Text->GetStringField(TEXT("text")) == TEXT("Keep me"));
+	TestTrue(TEXT("Font and authored text"), Text->GetNumberField(TEXT("font_size")) == 32.25 && Text->GetStringField(TEXT("text")) == TEXT("Keep me"));
 	TestFalse(TEXT("Schema defaults stay implicit"), Text->HasField(TEXT("visibility")));
 	TestFalse(TEXT("Example directory excluded"), AutoBlueprint::IsWritableLayoutPath(TEXT("Plugins/AutoBlueprint/Examples/test.json")));
 	TestFalse(TEXT("Traversal excluded"), AutoBlueprint::IsWritableLayoutPath(TEXT("UIBlueprintLayouts/../test.json")));
