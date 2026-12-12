@@ -166,6 +166,12 @@ namespace AutoBlueprint
 			return false;
 		}
 
-		return WidgetTreeBuild::ConstructNode(*Blueprint.WidgetTree, Layout.Root, nullptr, nullptr, Resources, Diagnostics) != nullptr;
+		return PopulateLayoutTree(*Blueprint.WidgetTree, Layout, Resources, Diagnostics);
+	}
+
+	bool PopulateLayoutTree(UWidgetTree& Tree, const FLayoutSpec& Layout, const FResolvedResources& Resources,
+		TArray<FAutoBlueprintDiagnostic>& Diagnostics)
+	{
+		return WidgetTreeBuild::ConstructNode(Tree, Layout.Root, nullptr, nullptr, Resources, Diagnostics) != nullptr;
 	}
 }

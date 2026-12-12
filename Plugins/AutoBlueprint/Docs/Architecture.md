@@ -527,4 +527,4 @@ Schema v1 用 UserWidget 节点引用已保存的项目 Widget Blueprint 生成�
 
 ## 已关联蓝图的布局回写
 
-`AutoBlueprintEditor/Private/Writeback/` 负责关联源布局、观察编辑器保存和写入 JSON。文件生成入口在编译成功后、包保存前设置编辑器元数据。监听器在保存前记录已关联蓝图的脏状态，收到对应包的成功通知后，在编辑器下一次 Tick 询问用户。确认时读取当前源文档，按控件树投影支持的属性，通过校验后替换文件。字段范围及 P7 验收步骤见 [布局回写方案](LayoutWriteback-Design.md) 和 [布局回写验证](LayoutWriteback-Validation.md)。
+`AutoBlueprintEditor/Private/Writeback/` 负责关联源布局、观察编辑器保存和写入 JSON。文件生成入口在编译成功后、包保存前设置编辑器元数据。监听器在保存前记录已关联蓝图的脏状态，收到对应包的成功通知后，在编辑器下一次 Tick 询问用户。确认时读取当前源文档，由 `LayoutTemplate` 和 `WidgetAppearance` 按当前模板重建 `root` 和 `resources`，保留包名与设计尺寸。贴图按首次使用顺序分配 `texture_1` 等别名，按已保存的项目 Texture2D 的 `object_path` 去重。候选文档通过校验后，`LayoutFidelity` 复用生成器在内存中构建临时控件树，逐项核对控件和 Slot 可编辑的非临时属性。文本比较显示字符串，协议不保存本地化键。无法还原的属性会阻止替换，例如手动指定了不同于贴图尺寸的 Brush Image Size。通过检查并复核源文件后才替换 JSON。字段范围及 P7 验收步骤见 [布局回写方案](LayoutWriteback-Design.md) 和 [布局回写验证](LayoutWriteback-Validation.md)。

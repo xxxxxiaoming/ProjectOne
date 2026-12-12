@@ -99,7 +99,7 @@ namespace AutoBlueprint
 				continue;
 			}
 
-			const FString Prompt = FString::Printf(TEXT("%s 已保存。是否覆盖这份布局 JSON？\n\n%s\n\n是：用当前蓝图的布局值覆盖 JSON。\n否：仅保存蓝图。"),
+			const FString Prompt = FString::Printf(TEXT("%s 已保存。是否覆盖这份布局 JSON？\n\n%s\n\n是：用当前蓝图替换整棵控件树和贴图引用（object_path）。\n否：仅保存蓝图。"),
 				*Blueprint->GetName(), *Item.Relative);
 
 			if (FMessageDialog::Open(EAppMsgType::YesNo, EAppReturnType::No, FText::FromString(Prompt)) != EAppReturnType::Yes)

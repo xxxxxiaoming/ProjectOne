@@ -4,7 +4,10 @@
 
 #include "AutoBlueprintLibrary.h"
 #include "Blueprint/WidgetTree.h"
+#include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
+#include "Components/ProgressBar.h"
+#include "Components/VerticalBox.h"
 #include "Components/SizeBox.h"
 #include "Components/TextBlock.h"
 #include "HAL/FileManager.h"
@@ -118,25 +121,85 @@ bool FAutoBlueprintLayoutWritebackTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("Cleared override removed"), Props->HasField(TEXT("width_override")));
 	TestTrue(TEXT("Explicit zero kept"), Props->HasField(TEXT("height_override")) && Props->GetNumberField(TEXT("height_override")) == 0);
 	TestTrue(TEXT("Font and authored text"), Text->GetNumberField(TEXT("font_size")) == 32.25 && Text->GetStringField(TEXT("text")) == TEXT("Keep me"));
-	TestFalse(TEXT("Schema defaults stay implicit"), Text->HasField(TEXT("visibility")));
+	TestTrue(TEXT("Current visibility exported"), Text->GetStringField(TEXT("visibility")) == TEXT("Visible"));
 	TestFalse(TEXT("Example directory excluded"), AutoBlueprint::IsWritableLayoutPath(TEXT("Plugins/AutoBlueprint/Examples/test.json")));
 	TestFalse(TEXT("Traversal excluded"), AutoBlueprint::IsWritableLayoutPath(TEXT("UIBlueprintLayouts/../test.json")));
 
 	Slot->SetAnchors(FAnchors(0, 0, 0, 0));
 	Slot->SetOffsets(FMargin(9, 8, -7, 40));
 	TestFalse(TEXT("Negative fixed width rejected"), AutoBlueprint::OverwriteBoundLayout(*Blueprint, Relative, Error));
+	TestTrue(TEXT("Locate fixed width"), Error.Contains(TEXT("Page/Frame")) && Error.Contains(TEXT("Offsets")));
 	Slot->SetOffsets(FMargin(9, 8, 70, 40));
 
-	const FString Mismatch = Json.Replace(TEXT("Caption"), TEXT("RenamedCaption"), ESearchCase::CaseSensitive);
-	FString After;
+	UWidgetTree* Tree = Blueprint->WidgetTree;
+	UCanvasPanel* Page = CastChecked<UCanvasPanel>(Tree->RootWidget);
+	UVerticalBox* Column = Tree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("Column"));
+	UTextBlock* Added = Tree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass(), TEXT("NewText"));
 
-	if (!TestTrue(TEXT("Prepare mismatch"), FFileHelper::SaveStringToFile(Mismatch, *Full)))
+	Frame->RemoveChild(Caption);
+	Page->AddChild(Column);
+	Column->AddChild(Added);
+	Column->AddChild(Caption);
+	Caption->Rename(TEXT("Price"), Tree, REN_DontCreateRedirectors);
+	Caption->SetText(FText::AsCultureInvariant(TEXT("Updated")));
+	Caption->SetColorAndOpacity(FSlateColor(FLinearColor::Red));
+
+	auto WriteAndRead = [&]()
+	{
+		Blueprint->GetOutermost()->SetDirtyFlag(false);
+		if (!AutoBlueprint::OverwriteBoundLayout(*Blueprint, Relative, Error)
+			|| !FFileHelper::LoadFileToString(Json, *Full) || !AutoBlueprint::ParseLayoutDocument(Json, Candidate, Validation))
+		{
+			AddError(Error);
+			return false;
+		}
+
+		return true;
+	};
+
+	if (!WriteAndRead())
 	{
 		return false;
 	}
 
-	TestFalse(TEXT("Reject structural mismatch"), AutoBlueprint::OverwriteBoundLayout(*Blueprint, Relative, Error));
-	TestTrue(TEXT("Rejected write preserves source"), FFileHelper::LoadFileToString(After, *Full) && After == Mismatch);
+	TestTrue(TEXT("New container and moved label"), Json.Contains(TEXT("Column")) && Json.Contains(TEXT("VerticalBox"))
+		&& Json.Contains(TEXT("Updated")) && Json.Find(TEXT("NewText")) < Json.Find(TEXT("Price")));
+
+	Page->RemoveChild(Frame);
+	Column->RemoveChild(Added);
+	Column->AddChild(Added);
+
+	if (!WriteAndRead())
+	{
+		return false;
+	}
+
+	TestTrue(TEXT("Removal and new order"), !Json.Contains(TEXT("Frame")) && Json.Find(TEXT("Price")) < Json.Find(TEXT("NewText")));
+	TestTrue(TEXT("Original target and design"), Candidate->GetObjectField(TEXT("asset"))->GetStringField(TEXT("package_path")) == Package
+		&& Candidate->GetObjectField(TEXT("design"))->GetNumberField(TEXT("width")) == 512);
+
+	TArray<uint8> Before;
+	TArray<uint8> After;
+
+	if (!FFileHelper::LoadFileToArray(Before, *Full))
+	{
+		return false;
+	}
+
+	Font.OutlineSettings.OutlineSize = 3;
+	Caption->SetFont(Font);
+	Blueprint->GetOutermost()->SetDirtyFlag(false);
+	TestFalse(TEXT("Reject unsupported outline"), AutoBlueprint::OverwriteBoundLayout(*Blueprint, Relative, Error));
+	TestTrue(TEXT("Locate outline"), Error.Contains(TEXT("Page/Column/Price")) && Error.Contains(TEXT("OutlineSettings")));
+	TestTrue(TEXT("Outline preserves source bytes"), FFileHelper::LoadFileToArray(After, *Full) && After == Before);
+
+	Font.OutlineSettings.OutlineSize = 0;
+	Caption->SetFont(Font);
+	Column->AddChild(Tree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass(), TEXT("Progress")));
+	Blueprint->GetOutermost()->SetDirtyFlag(false);
+	TestFalse(TEXT("Reject unsupported widget"), AutoBlueprint::OverwriteBoundLayout(*Blueprint, Relative, Error));
+	TestTrue(TEXT("Locate unsupported widget"), Error.Contains(TEXT("Page/Column/Progress")) && Error.Contains(TEXT("ProgressBar")));
+	TestTrue(TEXT("Unsupported widget preserves source bytes"), FFileHelper::LoadFileToArray(After, *Full) && After == Before);
 	return true;
 }
 

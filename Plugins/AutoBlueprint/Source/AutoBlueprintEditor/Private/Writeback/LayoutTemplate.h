@@ -5,12 +5,7 @@
 class FJsonObject;
 class UWidget;
 
-namespace AutoBlueprint
+namespace AutoBlueprint::LayoutTemplate
 {
-	struct FWidgetTypeDescriptor;
-
-	namespace LayoutTemplate
-	{
-		bool Project(FJsonObject& Node, UWidget* Widget, const FWidgetTypeDescriptor* Parent, FString& Error);
-	}
+	bool ExportTree(FJsonObject& Document, UWidget* Root, FString& Error);
 }

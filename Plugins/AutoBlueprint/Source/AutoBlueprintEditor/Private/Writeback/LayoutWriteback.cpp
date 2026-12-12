@@ -3,6 +3,7 @@
 #include "Blueprint/WidgetTree.h"
 #include "HAL/FileManager.h"
 #include "Layout/LayoutValidation.h"
+#include "Layout/LayoutSchemaValidator.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Misc/ScopeExit.h"
@@ -11,6 +12,7 @@
 #include "UObject/Package.h"
 #include "WidgetBlueprint.h"
 #include "Writeback/LayoutTemplate.h"
+#include "Writeback/LayoutFidelity.h"
 
 #include <filesystem>
 
@@ -30,17 +32,18 @@ namespace AutoBlueprint
 #endif
 		}
 
-		bool Validate(const FString& Json, FString& Error)
+		bool Validate(const FString& Json, FString& Error, FLayoutSpec* Exported = nullptr)
 		{
 			TSharedPtr<FJsonObject> Copy;
 			FAutoBlueprintValidationResult Result;
 
 			// The schema validator inserts defaults. Never serialize this copy over the author's file.
-			if (!ParseLayoutDocument(Json, Copy, Result) || !ValidateWritebackDocument(Copy, Result))
+			if (!ParseLayoutDocument(Json, Copy, Result)
+				|| !(Exported ? ValidateWritebackDocument(Copy, Result, *Exported) : ValidateLayoutStructure(Copy, Result)))
 			{
 				const FAutoBlueprintDiagnostic& D = Result.Diagnostics[0];
 
-				Error = D.Code + TEXT(" ") + D.JsonPath + TEXT(" ") + D.Message;
+				Error = D.Code + TEXT(" ") + D.WidgetName + TEXT(" ") + D.JsonPath + TEXT(" ") + D.Message;
 				return false;
 			}
 
@@ -77,9 +80,15 @@ namespace AutoBlueprint
 				return false;
 			}
 
-			UWidget* Root = Blueprint.WidgetTree ? Blueprint.WidgetTree->RootWidget.Get() : nullptr;
+			if (!Blueprint.WidgetTree || !Blueprint.WidgetTree->NamedSlotBindings.IsEmpty())
+			{
+				Error = Blueprint.GetName() + TEXT("：缺少 WidgetTree 或包含无法导出的继承 NamedSlotBindings。");
+				return false;
+			}
 
-			if (!LayoutTemplate::Project(*Document->GetObjectField(TEXT("root")), Root, nullptr, Error))
+			UWidget* Root = Blueprint.WidgetTree->RootWidget.Get();
+
+			if (!LayoutTemplate::ExportTree(*Document, Root, Error))
 			{
 				return false;
 			}
@@ -92,7 +101,9 @@ namespace AutoBlueprint
 				return false;
 			}
 
-			return Validate(Candidate, Error);
+			FLayoutSpec Exported;
+
+			return Validate(Candidate, Error, &Exported) && VerifyLayoutFidelity(*Root, Exported, Error);
 		}
 	}
 

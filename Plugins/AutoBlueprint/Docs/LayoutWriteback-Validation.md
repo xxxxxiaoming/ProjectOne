@@ -1,6 +1,6 @@
 # AutoBlueprint 布局回写验证
 
-适用 UE 5.3.2 Win64 Editor。验收目标是确认手动保存蓝图后，用户可以选择是否把 Designer 中的布局调整写回对应的 JSON。支持的字段见[布局回写方案](LayoutWriteback-Design.md)。
+适用 UE 5.3.2 Win64 Editor。验收目标是确认手动保存蓝图后，用户可以选择是否把 Designer 中的布局调整写回对应的 JSON。本轮验收第一阶段的整树回写，范围见[布局回写方案](LayoutWriteback-Design.md)第 4、5 节。请用可还原的测试文件操作，选择「是」会替换整棵控件树及资源表。
 
 ## 1 编译与自动化测试
 
@@ -8,9 +8,13 @@
 
 ```text
 Automation RunTests AutoBlueprint.LayoutWriteback
+Automation RunTests AutoBlueprint.P4.SaveReloadAndLua
 ```
 
-预期 `AutoBlueprint.LayoutWriteback.RoundTrip` 显示 Success。它使用临时 JSON，检查来源绑定、字号、SizeBox 取消宽度覆盖和显式高度 0，以及 Canvas 拉伸锚点的负边距。它还检查未保存的编辑、固定锚点的负宽度和控件改名会被拒绝。真实保存弹窗按第 3 节手动检查。
+逐条执行，等上一条结束后再执行下一条。两项都应显示 Success。
+
+- `LayoutWriteback.RoundTrip` 使用临时 JSON，检查字号、SizeBox 取消覆盖与显式 0、Canvas 负边距，以及新增、改名、换父容器、重排和删除。未保存的修改、固定锚点负宽度、文本描边和不支持的控件应阻止覆盖。
+- `P4.SaveReloadAndLua` 重载使用两张贴图的蓝图，将图片换成按钮的背景，检查候选 JSON 只引用当前贴图，多个按钮状态共用同一条资源记录。此步骤不改写 P4 文件。
 
 ## 2 关联已有 P7 蓝图
 
@@ -27,16 +31,18 @@ AutoBlueprint.BindLayout /Game/UI/AutoBlueprintTests/P7Cashier/WBP_P7_CashierMai
 | 操作 | 预期结果 |
 | --- | --- |
 | 记下 JSON 中 `TXT_Paid` 的原字号。在 Designer 改为另一个值并保存，在弹窗核对路径，选「否」。 | 重新打开蓝图能看到新字号。和本次保存前相比，JSON 文件字节一致。 |
-| 再将 Designer 字号改为 43（若当前已是 43，先改为其他值），将 `BTN_Confirm` 的 Canvas Slot 的 Position X 增加 10。保存并选「是」。 | `TXT_Paid.properties.font_size` 保存 UE 原生字号。项目使用默认 72 DPI 时，Designer 的 43 对应 JSON 的 32.25；重新生成后 Designer 应显示 43，`BTN_Confirm.slot.offsets[0]` 等于新的 Position X。按控件名在 JSON 中查找。原有 `resources` 声明、设计尺寸和目标包名均保留。 |
+| 再将 Designer 字号改为 43（若当前已是 43，先改为其他值），将 `BTN_Confirm` 的 Canvas Slot 的 Position X 增加 10。保存并选「是」。 | `TXT_Paid.properties.font_size` 保存 UE 原生字号。项目使用默认 72 DPI 时，Designer 的 43 对应 JSON 的 32.25；重新生成后 Designer 应显示 43，`BTN_Confirm.slot.offsets[0]` 等于新的 Position X。按控件名在 JSON 中查找。设计尺寸和目标包名保留。 |
+| 在画布里新增 VerticalBox 和两个 TextBlock，改名并交换顺序。把其中一个移到另一个容器，删除另一个。分次保存，每次选「是」。 | 每次核对 `root` 中的名称、顺序、父节点和 Slot。被删除的节点不再出现。 |
+| 将一张 Image 换为另一张已保存的项目 Texture2D，Brush 的 Image Size 与贴图尺寸一致。让两个控件使用同一贴图，保存选「是」。 | 通过控件的 `brush.resource` 查找 `resources`，应指向新图的 `object_path`。相同贴图只有一条记录，无人使用的旧图不再列出。 |
 | 重启编辑器，再修改并保存同一蓝图。 | 弹窗仍显示同一源文件，选择「否」即可结束。 |
 
-验证重新生成时，将已回写的 JSON 复制到 `UIBlueprintLayouts/p7_writeback_review.layout.json`。在**副本**中将 `asset.package_path` 改为尚未使用的包名。若贴图已导入而资源仍写作 `source_file` 和 `package_path`，在副本中使用这些已有贴图的 `object_path`，以满足生成入口的 CreateOnly 要求。
+验证重新生成时，将已回写的 JSON 复制到 `UIBlueprintLayouts/p7_writeback_review.layout.json`。在**副本**中将 `asset.package_path` 改为尚未使用的包名。回写后的贴图已使用 `object_path`，保留这些引用。
 
 ```text
 AutoBlueprint.GenerateFromFile UIBlueprintLayouts/p7_writeback_review.layout.json
 ```
 
-预期生成时不会弹回写提示。打开新蓝图，核对字号和按钮位置；再手调并保存一次，弹窗应指向这份副本。
+预期生成时不会弹回写提示。打开新蓝图，核对层级、顺序、字号、按钮位置和换图结果；再手调并保存一次，弹窗应指向这份副本。
 
 ## 4 跳过提示和写入失败
 
@@ -44,11 +50,25 @@ AutoBlueprint.GenerateFromFile UIBlueprintLayouts/p7_writeback_review.layout.jso
 | --- | --- |
 | 保存后不作编辑，再按一次保存。另做一次修改，等编辑器自动保存。 | 两种情况下均无回写弹窗，JSON 保留原文。 |
 | 将关联 JSON 临时设为只读，修改字号、保存并选「是」。 | 提示文件无法更新。重新打开蓝图仍可见新字号，JSON 保留原文。检查后恢复文件可写。 |
-| 在测试副本的蓝图中给一个控件改名，保存并选「是」。 | 提示控件与源布局不匹配，JSON 保留原文。 |
+| 在测试副本中给 `TXT_Paid` 设置 Font → Outline Settings → Outline Size 为 3，保存并选「是」。 | 提示包含控件路径和 `Font.OutlineSettings`，JSON 字节不变，蓝图仍保留描边。 |
+| 恢复描边，新增 ProgressBar 并保存，选「是」。 | 提示包含控件名和 ProgressBar，整个 JSON 字节不变。 |
 
 ## 5 检查记录与本地验收
 
 本地验收只需更新本节。其他文档中的状态如有出入，以本节为准。
+
+### 第一阶段 · 已关联蓝图的整树回写
+
+| 检查项 | 状态 |
+| --- | --- |
+| 离线回归（8 个 Lua 脚本、4 个 Python 脚本） | 已通过 |
+| UE 5.3.2 编译、RoundTrip 和 P4.SaveReloadAndLua | 待本地验证 |
+| P7 关联、重启、选「否」及各类跳过提示 | 待本地验证 |
+| 选「是」回写增删、改名、重排、换父容器和外观 | 待本地验证 |
+| 换图、引用去重与清理，副本重新生成一致 | 待本地验证 |
+| 只读、不支持的控件或属性阻止整次覆盖，蓝图已保存 | 待本地验证 |
+
+### 首版 · 历史记录（当时尚不支持改名）
 
 | 检查项                                  | 状态  |
 | ------------------------------------ | --- |

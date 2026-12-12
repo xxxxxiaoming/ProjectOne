@@ -490,7 +490,7 @@ bool ParseLayoutDocument(const FString& Json, TSharedPtr<FJsonObject>& Document,
 	return true;
 }
 
-bool ValidateWritebackDocument(const TSharedPtr<FJsonObject>& Document, FAutoBlueprintValidationResult& Result)
+bool ValidateWritebackDocument(const TSharedPtr<FJsonObject>& Document, FAutoBlueprintValidationResult& Result, FLayoutSpec& Exported)
 {
 	// Validate if this layout.json(Document) obeys the rules in layout.schema.json
 	if (!ValidateLayoutStructure(Document, Result))
@@ -506,13 +506,34 @@ bool ValidateWritebackDocument(const TSharedPtr<FJsonObject>& Document, FAutoBlu
 		for (const auto& Entry : (*Resources)->Values)
 		{
 			Aliases.Add(Entry.Key);
+
+			FLayoutResource Resource;
+
+			Resource.Alias = Entry.Key;
+			if (!Entry.Value->AsObject()->TryGetStringField(TEXT("object_path"), Resource.ObjectPath)
+				|| Resource.ObjectPath.IsEmpty())
+			{
+				AddLayoutValidationError(Result, TEXT("INVALID_OBJECT_PATH"), TEXT("$.resources.") + Entry.Key,
+					TEXT("Export requires existing texture assets."));
+				return false;
+			}
+
+			Exported.Resources.Add(MoveTemp(Resource));
 		}
 	}
 
 	int32 Count = 0;
 	TSet<FName> Names;
 
-	ParseNode(Document->GetObjectField(TEXT("root")), nullptr, TEXT("$.root"), 1, Count, Names, Aliases, Result);
+	FLayoutNode Root = ParseNode(Document->GetObjectField(TEXT("root")), nullptr, TEXT("$.root"), 1, Count, Names, Aliases, Result);
+
+	if (Result.Diagnostics.IsEmpty())
+	{
+		Exported.Root = MoveTemp(Root);
+		Exported.PackagePath = Document->GetObjectField(TEXT("asset"))->GetStringField(TEXT("package_path"));
+		ValidateWidgetClassReferences(Exported, Result);
+	}
+
 	return Result.Diagnostics.IsEmpty();
 }
 

@@ -1,6 +1,6 @@
 # AutoBlueprint 布局回写计划
 
-首版已通过本地验收。整树回写与独立导出的两阶段计划已确认，开发分支为 `feature_auto_blueprint_layout_writeback`。交互和字段范围见 [实现方案](LayoutWriteback-Design.md)。
+首版已通过本地验收。第一阶段整树回写已实现，待本地验收。第二阶段独立导出待启动，开发分支为 `feature_auto_blueprint_layout_writeback`。交互和字段范围见 [实现方案](LayoutWriteback-Design.md)。
 
 ## 1. 首版 · 来源关联与保存提示
 
