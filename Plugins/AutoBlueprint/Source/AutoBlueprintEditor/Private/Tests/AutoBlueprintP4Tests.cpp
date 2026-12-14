@@ -210,9 +210,10 @@ namespace AutoBlueprintP4Tests
 
 		Test.TestNotNull(TEXT("Image references imported JPEG texture"), Photo);
 		Test.TestNotNull(TEXT("Button references imported PNG texture"), ButtonTexture);
-		Test.TestTrue(TEXT("Image draw mode, dimensions and tint"), Brush.DrawAs == ESlateBrushDrawType::Image
-			&& Brush.ImageSize.X == 8.0f && Brush.ImageSize.Y == 8.0f
-			&& Brush.TintColor.GetSpecifiedColor().Equals(FLinearColor(1.0f, 0.5f, 0.25f, 0.8f)));
+		Test.TestTrue(TEXT("Image draw mode"), Brush.DrawAs == ESlateBrushDrawType::Image);
+		Test.TestEqual(TEXT("Image width"), Brush.ImageSize.X, 8.0f);
+		Test.TestEqual(TEXT("Image height"), Brush.ImageSize.Y, 8.0f);
+		Test.TestTrue(TEXT("Image tint"), Brush.TintColor.GetSpecifiedColor().Equals(FLinearColor(1.0f, 0.5f, 0.25f, 0.8f)));
 		Test.TestEqual(TEXT("Image render opacity"), Image->GetRenderOpacity(), 0.75f);
 		Test.TestTrue(TEXT("Four states reuse the same texture object"), Style.Hovered.GetResourceObject() == ButtonTexture
 			&& Style.Pressed.GetResourceObject() == ButtonTexture && Style.Disabled.GetResourceObject() == ButtonTexture);

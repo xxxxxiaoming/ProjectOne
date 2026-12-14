@@ -62,7 +62,7 @@ AutoBlueprint.GenerateFromFile UIBlueprintLayouts/p7_writeback_review.layout.jso
 | 检查项 | 状态 |
 | --- | --- |
 | 离线回归（8 个 Lua 脚本、4 个 Python 脚本） | ✅ |
-| UE 5.3.2 编译、RoundTrip 和 P4.SaveReloadAndLua | ❎ |
+| UE 5.3.2 编译、RoundTrip 和 P4.SaveReloadAndLua | ✅ |
 | P7 关联、重启、选「否」及各类跳过提示 | ✅ |
 | 选「是」回写增删、改名、重排、换父容器和外观 | ✅ |
 | 换图、引用去重与清理，副本重新生成一致 | ✅ |

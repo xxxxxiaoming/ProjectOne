@@ -80,10 +80,17 @@ namespace AutoBlueprint
 		FSlateBrush Brush(const FLayoutValue& Value, const FResolvedResources& Resources)
 		{
 			UTexture2D* Texture = Resources.GetTexture(Field(Value, TEXT("resource")).String);
-			FSlateBrush Result;
+			FIntPoint TextureSize(Texture->GetSizeX(), Texture->GetSizeY());
 
+			// NullRHI can leave the texture without platform data.
+			if (TextureSize.X <= 0 || TextureSize.Y <= 0)
+			{
+				TextureSize = Texture->GetImportedSize();
+			}
+
+			FSlateBrush Result;
 			Result.SetResourceObject(Texture);
-			Result.ImageSize = FVector2D(Texture->GetSizeX(), Texture->GetSizeY());
+			Result.ImageSize = FVector2D(TextureSize);
 			Result.DrawAs = Field(Value, TEXT("draw_as")).String == TEXT("Box") ? ESlateBrushDrawType::Box : ESlateBrushDrawType::Image;
 			Result.Margin = Margin(Field(Value, TEXT("margin")));
 			Result.TintColor = FSlateColor(Color(Field(Value, TEXT("tint"))));
