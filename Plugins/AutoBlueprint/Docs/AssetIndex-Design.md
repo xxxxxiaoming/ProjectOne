@@ -1,10 +1,33 @@
 # AutoBlueprint 资源索引实现方案
 
-首版方案已确认。首版面向 UE 5.3.2 Win64 Editor，索引项目 `/Game` 下已保存的 `Texture2D`。配套文档见 [实现计划](AssetIndex-Plan.md)。
+适用 UE 5.3.2 Win64 Editor、UnLua 2.3.6。两阶段需求已确认，功能待开发。交付顺序和验收场景见[实现计划](AssetIndex-Plan.md)。
 
-## 1. 索引文件和布局引用
+## 1. AI 如何复用项目资产
 
-索引放在项目根目录的 `UIBlueprintResources/AssetIndex.json`，由 Git 管理。布局仍放在 `UIBlueprintLayouts/`。索引用来找资源。工具或 AI 查到合适的纹理后，将它的完整对象路径填进布局的 `resources.<别名>.object_path`。
+GUI 设计师或上游 Agent 已备好设计稿和 PNG。编写布局的 Agent 先找能复用的 Widget Blueprint，再为剩余控件查找贴图。例如两个页面共用 P9 的确认按钮时，两个 `UserWidget` 节点引用同一个生成类，各自创建实例，沿用组件已有的交互和 UnLua 逻辑。无需在各页重新拼装按钮内部的控件。
+
+| 参与者 | 职责 |
+| --- | --- |
+| 开发者 | 决定哪些组件允许复用，维护描述和标签。提交索引前核对资产、预览图和 Git LFS，确保团队能取得对应资源。 |
+| AutoBlueprint Editor | 根据成功保存的资产更新索引，提供重建、清理和组件管理。生成前继续校验实际引用、类型、依赖和目标冲突。 |
+| Python 查询工具 | 离线读取共享索引，返回匹配记录。允许只有索引、没有 UE 或本地 `.uasset` 的环境使用。 |
+| UI Blueprint Agent | 信任共享索引，结合源图、预览图、业务模块和用途选择候选。无法可靠消除歧义时询问用户。将选择写入 `layout.json`。 |
+
+**第一阶段**交付通用机制、Texture2D 索引和离线查询。**第二阶段**扩展到 Widget Blueprint、预览图和布局描述双向同步。第一阶段仍可使用已有 P9 类引用能力。
+
+## 2. 文件、目录与数据契约
+
+| 项目相对路径 | 用途 |
+| --- | --- |
+| `Config/DefaultGame.ini` | 通过 `UDeveloperSettings` 在 Project Settings 中维护项目级目录白名单、黑名单，随 Git 共享。 |
+| `UIBlueprintResources/AssetIndex.json` | 项目共用索引，由 Git 管理。第一次实际写入时创建目录及文件。 |
+| `UIBlueprintResources/Previews/` | 组件预览 PNG，按去掉 `/Game/` 的包路径分目录，随 Git 共享，沿用图片 LFS 规则。 |
+| `UIBlueprintLayouts/` | 布局输入及用户确认的回写文件。登记、重建和清理索引均不改写布局。 |
+| `Plugins/AutoBlueprint/Scripts/Tools/query_asset_index.py` | 项目根目录可调用的 Python 3 标准库查询工具。 |
+
+### 2.1 索引示例
+
+以下示例展示两个阶段的最终文件结构。假设 P7 银色键帽刚从仓库内这份 PNG 导入并保存，P9 确认按钮已由开发者标记可复用。示例不表示这些资产已提交。
 
 ```json
 {
@@ -16,46 +39,150 @@
       "type": "Texture2D",
       "properties": {
         "source_file": "Content/UI/Textures/T_Cashier_DenomKey.png",
+        "source_hash": "10ce7ee28d0ec66abc46e1d3028673f9",
+        "hash_algorithm": "MD5",
         "width": 786,
         "height": 292
+      }
+    },
+    "/Game/UI/AutoBlueprintTests/P9/WBP_Confirm.WBP_Confirm": {
+      "name": "WBP_Confirm",
+      "object_path": "/Game/UI/AutoBlueprintTests/P9/WBP_Confirm.WBP_Confirm",
+      "type": "WidgetBlueprint",
+      "is_reusable": true,
+      "properties": {
+        "class_path": "/Game/UI/AutoBlueprintTests/P9/WBP_Confirm.WBP_Confirm_C",
+        "description": "通用确认按钮，可通过 Caption 插槽替换默认内容。",
+        "tags": ["Button", "Confirm"],
+        "preview_file": "UIBlueprintResources/Previews/UI/AutoBlueprintTests/P9/WBP_Confirm.png",
+        "design_size": {"width": 440, "height": 200},
+        "named_slots": ["Caption"],
+        "exposed_properties": {}
       }
     }
   }
 }
 ```
 
-- 唯一键为 UE 资产的完整对象路径，跟记录内的 `object_path` 一致。按资产名称检索允许返回多个候选。布局里的 `denom_key` 仍是该布局自用的别名。
-- `source_file` 来自纹理的导入记录，只存项目内可解析的相对路径。AI 可以打开它核对画面。本机没有可用源图时，新条目可省略该字段。更新已有记录时，本机缺少源图或无法取得导入数据，不会抹掉现有来源。索引尺寸记录纹理的像素宽高，可取得时写入。
-- 按对象路径排序，保持稳定格式。相同输入重复登记或重建时，文件内容保持一致。索引版本独立于布局 Schema v1，后续类型可以扩展各自的 `properties`。
+- 索引 `version` 独立于布局 `schema_version`。两阶段共用同一文件，第二阶段保留第一阶段的纹理记录。
+- 唯一键是完整资产对象路径，必须与记录内的 `object_path` 一致。允许同名资产。布局里的 `denom_key` 等别名只在该布局内有效。
+- `properties` 按类型扩展。文件路径统一为项目相对路径，使用 `/`，不提交个人机器的绝对路径。资产、字段和无序集合稳定排序，采用固定 UTF-8 格式。相同数据不重写文件，不写入扫描时间等易变信息。
 
-生成器继续按布局原来的两种声明执行。已有纹理使用 `object_path`，待导入纹理使用 `source_file` 和 `package_path`。索引登记与重建只更新索引文件。生成前仍由 UE 校验引用路径存在且对象类型正确。同名候选由源图或完整路径确认。
+### 2.2 收录范围
 
-## 2. 保存成功后增量登记
+在 `/Game` 下配置一个或多个 UE 包目录，建议默认包含 `/Game/UI/`。按完整目录段递归匹配，排除优先。例如 `/Game/UI/` 不匹配 `/Game/UIBackup/`。增量登记和重建共用相同规则。隔离自动化测试产生的临时资产，包括测试结束后仍留在磁盘的资产。保留 P7、P9 人工验收样例的收录能力。
 
-AutoBlueprint 导入和编辑器手动导入共用处理流程：**纹理包保存成功后，按对象路径新增或更新记录。** 文件第一次需要写入时创建目录和索引，之后读取现有索引再合并。相同路径重复保存只保留一条，重新导入并保存时更新尺寸和可取得的源图路径。
-
-建议在 AutoBlueprint 的 Editor 模块监听 `UPackage::PackageSavedWithContextEvent`。项目的 UnLuaEditor 已用到该委托。实现时用 UE 5.3.2 核对手动导入、保存和 AutoBlueprint 保存的实际触发时机。回调确认正常项目包保存成功，交给索引服务收集该包的纹理记录。Save All 和批量导入可在同一轮合并写入。
-
-只导入到内存、保存失败、自动保存和 cook 均不登记。如果某张纹理已保存而后续 Widget 保存失败，这张纹理仍可登记。索引写入失败要给出独立提示，用户可重试保存或运行重建命令，已落盘的纹理仍可用。
-
-## 3. 重建先预览，再确认
-
-首版提供 Editor 命令 `AutoBlueprint.RebuildAssetIndex`。执行命令后，从已完成扫描的 Asset Registry 收集项目中落盘的 `Texture2D`，再与现有文件计算预览。扫描优先读取 Registry 元数据，需要时才读取具体纹理的导入数据。
-
-| 扫描结果 | 确认后的处理 |
+| 情况 | 行为 |
 | --- | --- |
-| 本地发现新资产 | 新增记录 |
-| 本地找到同一路径，元数据有变化 | 显示字段变化，确认后更新 |
-| 索引已有路径，但本机未找到 | 在预览中列出，保留记录 |
+| 开发者在设置中主动缩小范围 | 应用前按目录列出受影响条数和总数。一次确认后应用配置并移除对应索引记录，无需逐条勾选。取消则保留原配置和索引。 |
+| 通过 Git 收到新配置 | 后续收集遵守新范围。启动、普通保存和重建均不因配置同步自动删记录。需要清理时由开发者显式确认。 |
+| 范围内的资产本机找不到 | 重建中列出并保留。同步分支和 LFS 后，才由用户单独选择清理。 |
+| 扩大范围 | 后续保存可增量登记，用重建补齐此前已保存的资产。 |
 
-预览显示新增、更新和本机未找到的数量及路径。用户再次点「确认写入」才保存，包括第一次创建索引。取消时文件原样保留。若预览期间索引文件被 Git 或其他操作更新，重新计算预览，由用户确认新版差异。
+上述清理只删除索引条目，不删除 UE 资产、源图或人工配置。配置和索引是两个文件。应用部分失败时明确报告哪一步已完成，保留可恢复的数据，重新读取实际状态后再提示处理。
 
-如需删除，提供独立的「清理失效索引」操作，展示本机未找到的候选。用户同步分支和 LFS 后，显式选择条目并确认。该操作只移除选中的索引记录，UE 资产由编辑器资产管理流程处理。资产移动或改名后，新路径可登记，旧记录由清理流程处理。
+## 3. 第一阶段 · Texture2D
 
-## 4. 多人协作和文件写入
+### 3.1 导入来源与尺寸
 
-- 写入服务统一处理增量、重建和清理。读取最新索引后合并，在同目录写临时文件，校验后替换原文件。实现阶段验证 Win64 写入或替换失败时原文件保持完整。
-- 缺文件和读失败分开处理。索引不存在时允许新建。已有索引遇到损坏、只读或版本不支持时，报告问题并保留原文件。
-- 提交索引新增项时，确认对应的 `.uasset` 已在仓库中，或与索引一起通过 Git LFS 提交。源 PNG 可另供美术和 AI 对照。P7 若只共享了 PNG，则继续用原来的导入声明在干净检出中生成纹理，等对应 `.uasset` 可取得后再共享复用布局。
+读取纹理的 `AssetImportData`，优先采用上次实际导入时保存的源文件相对路径及有效的 `FileHash`。首版使用 MD5 时，`source_hash` 为 32 位十六进制字符串，配套写入 `hash_algorithm`。只记录能可靠归属于同一次导入的路径与哈希。宽高记录可确认的正像素尺寸，平台尺寸无效时考虑 `GetImportedSize()`，不能取得时省略。
 
-首版用一个 Editor 服务完成读取、收集、预览和写入。未来可由 Lua 调用同一套逻辑。材质索引和引用已有 Widget Blueprint 类属于后续扩展。复用按钮蓝图时需要由布局和构建器显式引用同一个 Widget 类，保留该组件的 UMG 结构和 UnLua 行为。
+**历史导入哈希与当前文件哈希用途不同。** 例如按钮导入时为蓝色，之后磁盘上的 PNG 改为橙色。重建必须保留蓝色版本的导入哈希，Agent 比较当前橙色 PNG 时才会发现差异。重建不对当前 PNG 求值来补写历史哈希。
+
+- 旧项目首次接入时，扫描已有资产即可。没有源图或可靠导入哈希也能登记资产。缺少可靠哈希时省略哈希与算法，不能据此推断已同步。
+- 仅因本机缺文件或读取不到导入记录，不抹掉已知来源。确认发生新的导入后，按新记录更新，不能把上一次的哈希配给新的来源。
+- 新纹理成功落盘后即可登记。后续 Widget 保存失败不撤销该纹理记录。索引写入失败也不改变纹理实际保存结果。
+
+### 3.2 Agent 选择纹理
+
+先按完整 `source_file` 查询，名称辅助。若有多条，结合模块、目录、命名、源图与用途判断，无法可靠决定才询问用户，不默认取第一条。
+
+| 查询结果 | 写布局时的处理 |
+| --- | --- |
+| 唯一可信匹配 | 写入 `resources.<别名>.object_path`。Agent 本地没有 `.uasset` 也可引用。 |
+| 同一路径，当前 PNG 与导入哈希不同 | 提醒用户贴图可能过期，等待处理。避免自动 Reimport 影响其他引用者。 |
+| 不同路径，文件哈希相同 | 作为相同内容的候选，结合用途和纹理设置判断。 |
+| 无可靠哈希 | 结合路径、名称与可取得的源图判断，保留同步状态未知这一事实。 |
+| 索引可读且无合适候选 | 对已准备好的 PNG 写 `source_file` 和新的 `package_path`，沿用现有导入流程。 |
+
+每个别名只采用一种声明。索引缺失或损坏时先报告查询失败，避免误判为全项目无匹配。实际生成仍走 UE 预检和 CreateOnly。生成原图、更新已有纹理和用索引批量改写布局均不在本功能内。
+
+## 4. 共享的登记、重建与清理
+
+### 4.1 保存通知与落盘
+
+在 Editor 模块监听 `UPackage::PackageSavedWithContextEvent`，正常保存成功后收集符合范围和类型的资产。手动导入、插件导入、Reimport 和 Save All 共用这条路径。按对象路径合并同轮事件，退出模块时解除监听并处理待写记录。只导入到内存、保存失败、自动保存、Cook 和临时测试资产均不登记。索引服务不主动保存被观察的资产。
+
+增量、重建、清理共用写入服务。读取最新索引，校验版本、结构及键值一致性，再合并变更。已有文件不可读、损坏、只读或版本不兼容时，提示路径和原因，保留原文件。内容变化时在同目录写临时文件，校验后复核原文件，再执行安全替换。首次创建也要防止覆盖并发创建的文件。失败时清理临时文件，独立报告错误，可重试保存或重建。
+
+### 4.2 重建预览
+
+1. 执行 `AutoBlueprint.RebuildAssetIndex`。等 Asset Registry 完成扫描，按配置枚举已落盘的资产。优先用 Registry 标签，需要时再读取资产的导入记录、Metadata 或生成类信息。避免把未保存编辑写入共享索引。
+2. 展示新增、字段变化、本机未找到的数量与路径，更新项列出前后值。未能读取的资产单独提示，保留其已有记录。空扫描结果不会清空索引。
+3. 首次建索引和后续重建都需要预览后再次确认。取消保留原文件字节，尚无文件时不创建。确认后仅合并新增和更新，不隐式删除。
+4. 预览后若索引文件或目录配置变化，废弃旧差异，重新预览并再次确认。增量写入遇到外部变化时重新读取合并，不能用旧快照覆盖新文件。
+
+资产移动或改名后，新路径可重新登记。旧记录进入独立的「清理失效索引」操作。列出本地缺失候选，用户显式选择并确认后只移除所选项。执行前复核状态，已恢复的资产不再清理。
+
+## 5. 第二阶段 · Widget Blueprint
+
+### 5.1 组件管理
+
+范围内已保存的 Widget Blueprint 均登记基础信息，默认 `is_reusable=false`。只有开发者明确标记后，Agent 才能将其作为自动复用候选。索引使用蓝图资产的 `object_path` 作键，布局的 `UserWidget.class_path` 使用其生成类路径（带 `_C`）。
+
+在 Content Browser 已有的 AutoBlueprint 菜单中保留「导出布局 JSON」，增加「标记为可复用组件」「取消可复用标记」「编辑组件描述」「重新生成预览图」。编辑界面预填现有描述和标签，支持修改、清空、取消。应用后修改 Blueprint 包内的 Metadata，标记包为 Dirty，由用户保存。单独改描述或标签无需重新编译或渲染。
+
+| Blueprint Metadata | 索引字段 | 来源 |
+| --- | --- | --- |
+| `AutoBlueprint.IsReusable` | `is_reusable` | 开发者手动标记，取消后退出自动复用候选 |
+| `AutoBlueprint.Description` | `properties.description` | 布局初始值或人工编辑 |
+| `AutoBlueprint.Tags` | `properties.tags` | 布局初始值或人工编辑，保留数组语义 |
+
+索引可从保存后的 Metadata 重建。取消复用标记保留人工描述和标签。复制、移动、重命名时核对资产身份及实际 Metadata，防止旧路径或同名组件的预览误配。
+
+### 5.2 布局与 Metadata 双向同步
+
+第二阶段扩展 Schema v1 的 `asset` 对象。下面是布局片段，`description`（字符串）与 `tags`（字符串数组）均可省略。原有布局继续有效。布局不得设置 `is_reusable`。
+
+```json
+{
+  "asset": {
+    "package_path": "/Game/UI/AutoBlueprintTests/P9/WBP_Confirm",
+    "description": "通用确认按钮，可通过 Caption 插槽替换默认内容。",
+    "tags": ["Button", "Confirm"]
+  }
+}
+```
+
+| 操作 | 结果 |
+| --- | --- |
+| 从布局生成蓝图 | C++ 校验并解析可选字段，编译成功后、保存前写入 Metadata。缺字段就跳过，不依赖布局是否已绑定。 |
+| 保存蓝图 | 保存成功后同步索引。已关联蓝图沿用手动保存后的确认弹窗，提示将同步描述和标签。 |
+| 确认回写 | 在同一份候选文档中更新 `root`、`resources`、`asset.description` 和 `asset.tags`。保留绑定目标与设计尺寸。显式清空应能删除旧值。校验失败保留整份原文件。 |
+| 拒绝或关闭回写弹窗 | 蓝图和索引仍反映已保存的修改，布局文件保持原样。 |
+| 独立导出 | 读取当前 Metadata 写入新布局，继续执行新文件保护和目标包预检，不自动绑定源蓝图。 |
+
+沿用[布局回写方案](LayoutWriteback-Design.md)中的所有者与跨包目标校验。索引服务不额外触发回写弹窗。描述和标签属于组件定义，不随父布局中的每个实例重复写入。
+
+### 5.3 可复用组件详情与预览图
+
+- 采集可用设计尺寸、对外开放的 Named Slot 名称、生成类路径和可编辑实例属性。遍历当前蓝图与项目自定义 Blueprint/C++ 父类，排除 UE 原生基础类、内部控件引用、只读、临时及禁止实例编辑的属性。
+- `exposed_properties` 按属性名组织，记录类型、声明类、分类、可读的默认值和 Tooltip 描述。复杂类型只记录可可靠表达的信息。本次不开放 `instance_properties` 赋值，也不执行属性内容。
+- 优先捕获 Designer 默认状态，使用临时预览实例和离屏渲染导出透明背景 PNG。验证 UE 5.3.2 的预览生命周期与资源释放，避免执行 UnLua 业务初始化。无法安全取得预览时跳过并提示。动态数据缺失时允许只显示默认外观。
+- 首次标记并保存、重新编译成功且保存成功、手动刷新、重建确认时发现缺图，均可生成预览。外部 Lua 修改、空保存、编译或保存失败、仅改描述或标签均不自动刷新。仅依赖贴图发生变化时可手动刷新。
+- 仅对可复用组件生成预览。比较图像内容，未变化不改写。无渲染能力（含 `-NullRHI`）或渲染失败时继续登记，保留已有预览，首次无图可省略 `preview_file`。后续在有渲染能力的 Editor 中补生成。
+
+## 6. 离线查询约定
+
+在项目根目录调用。下列命令为拟实现的接口，按条件组合筛选，标准输出为稳定排序的 JSON 结果数组。成功无匹配返回空数组，参数、读取或格式错误通过标准错误和非零退出码报告。工具只读，不依赖 UE、Git LFS 或本地资产，不写入或返回 `local_status`。
+
+```bash
+python Plugins/AutoBlueprint/Scripts/Tools/query_asset_index.py --source Content/UI/Textures/T_Cashier_DenomKey.png
+python Plugins/AutoBlueprint/Scripts/Tools/query_asset_index.py --type Texture2D --name T_Cashier_DenomKey
+python Plugins/AutoBlueprint/Scripts/Tools/query_asset_index.py --hash 10ce7ee28d0ec66abc46e1d3028673f9
+python Plugins/AutoBlueprint/Scripts/Tools/query_asset_index.py --directory /Game/UI/AutoBlueprintTests/P9 --type WidgetBlueprint --reusable
+python Plugins/AutoBlueprint/Scripts/Tools/query_asset_index.py --tag Button --description 确认
+python Plugins/AutoBlueprint/Scripts/Tools/query_asset_index.py --object-path /Game/UI/AutoBlueprintTests/P9/WBP_Confirm.WBP_Confirm
+```
+
+第一阶段支持名称、类型、对象路径、包目录、完整源文件路径和哈希。第二阶段增加复用标记、标签、描述及按属性名检索，详情包含属性、插槽和预览图路径。Agent 可自行对已备好的 PNG 求哈希后查询。候选选择与是否询问用户由 Agent 负责。
