@@ -84,12 +84,12 @@ AutoBlueprint.GenerateFromFile UIBlueprintLayouts/p7_writeback_review.layout.jso
 
 | 检查项 | 状态 |
 | --- | --- |
-| 离线回归（8 个 Lua 脚本、4 个 Python 脚本） | 已通过 |
-| UE 5.3.2 编译、ExportNewLayout、RoundTrip、P4.SaveReloadAndLua | 待本地验证 |
-| 右键导出、取消、自定义尺寸和手填尺寸，源蓝图不自动关联 | 待本地验证 |
-| 文件冲突、越界路径、目标包冲突和不支持的控件均安全拒绝 | 待本地验证 |
-| 从导出文件重新生成，核对控件树、关键属性和贴图 | 待本地验证 |
-| 显式关联源蓝图，重启后回写保留目标包名，拒绝目标不匹配 | 待本地验证 |
+| 离线回归（8 个 Lua 脚本、4 个 Python 脚本） | ✅ |
+| UE 5.3.2 编译、ExportNewLayout、RoundTrip、P4.SaveReloadAndLua | ✅ |
+| 右键导出、取消、自定义尺寸和手填尺寸，源蓝图不自动关联 | ✅ |
+| 文件冲突、越界路径、目标包冲突和不支持的控件均安全拒绝 | ✅ |
+| 从导出文件重新生成，核对控件树、关键属性和贴图 | ✅ |
+| 显式关联源蓝图，重启后回写保留目标包名，拒绝目标不匹配 | ✅ |
 
 ### 第一阶段 · 已关联蓝图的整树回写
 
