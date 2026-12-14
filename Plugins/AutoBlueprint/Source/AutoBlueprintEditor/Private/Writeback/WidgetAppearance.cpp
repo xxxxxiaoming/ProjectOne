@@ -1,5 +1,6 @@
 #include "Writeback/WidgetAppearance.h"
 
+#include "AutoBlueprintText.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
 #include "Components/DynamicEntryBox.h"
@@ -41,14 +42,14 @@ namespace AutoBlueprint::LayoutTemplate
 		if (!Texture || !Texture->IsAsset() || !Texture->GetPathName().StartsWith(TEXT("/Game/"))
 			|| !FPackageName::DoesPackageExist(Texture->GetOutermost()->GetName()))
 		{
-			Error = FString(Field) + TEXT(".ResourceObject 需要已保存的项目 Texture2D。");
+			Error = FString(Field) + Ui(TEXT(".ResourceObject requires a saved project Texture2D."), TEXT(".ResourceObject 需要已保存的项目 Texture2D。"));
 			return false;
 		}
 
 		if ((Brush.DrawAs != ESlateBrushDrawType::Image && Brush.DrawAs != ESlateBrushDrawType::Box)
 			|| !Brush.TintColor.IsColorSpecified())
 		{
-			Error = FString(Field) + TEXT(" 无法表达 DrawAs 或 TintColor。");
+			Error = FString(Field) + Ui(TEXT(" cannot represent DrawAs or TintColor."), TEXT(" 无法表达 DrawAs 或 TintColor。"));
 			return false;
 		}
 
@@ -83,7 +84,7 @@ namespace AutoBlueprint::LayoutTemplate
 
 		if (!Justification || !Text.GetColorAndOpacity().IsColorSpecified())
 		{
-			Error = TEXT("无法读取 Justification 或 ColorAndOpacity。");
+			Error = Ui(TEXT("Cannot read Justification or ColorAndOpacity."), TEXT("无法读取 Justification 或 ColorAndOpacity。"));
 			return false;
 		}
 
@@ -92,7 +93,7 @@ namespace AutoBlueprint::LayoutTemplate
 			if (!Font.FontObject || !Font.FontObject->GetPathName().StartsWith(TEXT("/Game/"))
 				|| !FPackageName::DoesPackageExist(Font.FontObject->GetOutermost()->GetName()))
 			{
-				Error = TEXT("Font.FontObject 需要已保存的项目字体。");
+				Error = Ui(TEXT("Font.FontObject requires a saved project font."), TEXT("Font.FontObject 需要已保存的项目字体。"));
 				return false;
 			}
 
@@ -147,7 +148,7 @@ namespace AutoBlueprint::LayoutTemplate
 
 				if (!Style || Style->Struct != FTableViewStyle::StaticStruct())
 				{
-					Error = TEXT("无法读取 WidgetStyle。");
+					Error = Ui(TEXT("Cannot read WidgetStyle."), TEXT("无法读取 WidgetStyle。"));
 					return false;
 				}
 
@@ -168,7 +169,7 @@ namespace AutoBlueprint::LayoutTemplate
 
 		if (!Entry)
 		{
-			Error = TEXT("缺少 EntryWidgetClass。");
+			Error = Ui(TEXT("Missing EntryWidgetClass."), TEXT("缺少 EntryWidgetClass。"));
 			return false;
 		}
 

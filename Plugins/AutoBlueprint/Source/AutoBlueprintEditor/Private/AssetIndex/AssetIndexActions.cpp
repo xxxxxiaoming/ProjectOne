@@ -1,0 +1,325 @@
+#include "AssetIndex/AssetIndexActions.h"
+
+#include "AssetIndex/AutoBlueprintIndexSettings.h"
+#include "AssetIndex/TextureIndex.h"
+#include "AutoBlueprintEditorContext.h"
+#include "AutoBlueprintLog.h"
+#include "AutoBlueprintText.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Misc/App.h"
+#include "Misc/MessageDialog.h"
+#include "Widgets/Input/SButton.h"
+#include "Widgets/Input/SCheckBox.h"
+#include "Widgets/Layout/SScrollBox.h"
+#include "Widgets/SWindow.h"
+#include "Widgets/SBoxPanel.h"
+#include "Widgets/Text/STextBlock.h"
+
+namespace AutoBlueprint::AssetIndex
+{
+	void FRebuildPreview::Build(const FRecords& Previous, const FRecords& Found)
+	{
+		Updated = Previous;
+		Added.Reset();
+		Changed.Reset();
+
+		for (const auto& Pair : Found)
+		{
+			FTextureRecord Item = Pair.Value;
+
+			if (const FTextureRecord* Prior = Previous.Find(Pair.Key))
+			{
+				Item.MergeMissing(*Prior);
+
+				const FString Changes = Item.ChangesFrom(*Prior);
+
+				if (!Changes.IsEmpty())
+				{
+					Changed.Add(Pair.Key + Changes);
+				}
+			}
+			else
+			{
+				Added.Add(Pair.Key);
+			}
+
+			Updated.Add(Pair.Key, MoveTemp(Item));
+		}
+
+		Added.Sort();
+		Changed.Sort();
+	}
+
+	struct FReview
+	{
+		bool bClean = false;
+		TArray<FString> Missing;
+		TArray<FString> Outside;
+		TArray<FString> Unreadable;
+		FRebuildPreview Preview;
+		struct FDecision
+		{
+			TSet<FString> Selected;
+			bool bConfirmed = false;
+		};
+
+		const TSharedRef<FDecision> Decision = MakeShared<FDecision>();
+
+		void AddRows(const TSharedRef<SScrollBox>& Rows, const FText& Label, const TArray<FString>& Paths, bool bSelectable)
+		{
+			if (Paths.IsEmpty())
+			{
+				return;
+			}
+
+			Rows->AddSlot().Padding(4, 8)
+			[
+				SNew(STextBlock).Text(FText::Format(FText::FromString(TEXT("{0} ({1})")), Label, FText::AsNumber(Paths.Num())))
+			];
+
+			for (const FString& Path : Paths)
+			{
+				const auto Line = SNew(STextBlock).Text(FText::FromString(Path)).AutoWrapText(true);
+
+				if (bSelectable)
+				{
+					Rows->AddSlot().Padding(12, 2)
+					[
+						SNew(SCheckBox).OnCheckStateChanged_Lambda([Choice = Decision, Path](ECheckBoxState State)
+						{
+							if (State == ECheckBoxState::Checked)
+							{
+								Choice->Selected.Add(Path);
+							}
+							else
+							{
+								Choice->Selected.Remove(Path);
+							}
+						})
+						[
+							Line
+						]
+					];
+				}
+				else
+				{
+					Rows->AddSlot().Padding(12, 2)[Line];
+				}
+			}
+		}
+
+		bool Confirm()
+		{
+			const auto Rows = SNew(SScrollBox);
+			const auto Window = SNew(SWindow)
+				.Title(bClean ? UiText(TEXT("Clean Asset Index"), TEXT("清理失效索引")) : UiText(TEXT("Rebuild Asset Index"), TEXT("重建资源索引")))
+				.ClientSize(FVector2D(820, 590)).SupportsMinimize(false).SupportsMaximize(false);
+			const TWeakPtr<SWindow> WeakWindow = Window;
+			const FText Summary = FText::Format(UiText(
+				TEXT("New {0}    Updated {1}    Missing {2}    Outside scope {3}    Unreadable {4}"),
+				TEXT("新增 {0}    更新 {1}    本机缺失 {2}    范围外 {3}    无法读取 {4}")),
+				FText::AsNumber(Preview.Added.Num()), FText::AsNumber(Preview.Changed.Num()),
+				FText::AsNumber(Missing.Num()), FText::AsNumber(Outside.Num()), FText::AsNumber(Unreadable.Num()));
+
+			AddRows(Rows, UiText(TEXT("New"), TEXT("新增")), Preview.Added, false);
+			AddRows(Rows, UiText(TEXT("Updated"), TEXT("更新")), Preview.Changed, false);
+			AddRows(Rows, UiText(TEXT("Missing locally"), TEXT("本机缺失")), Missing, bClean);
+			AddRows(Rows, UiText(TEXT("Outside scope"), TEXT("范围外")), Outside, bClean);
+			AddRows(Rows, UiText(TEXT("Unreadable"), TEXT("无法读取")), Unreadable, false);
+
+			Window->SetContent(
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight().Padding(12)
+				[
+					SNew(STextBlock).Text(FText::FromString(IndexFilename())).AutoWrapText(true)
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(12, 4)
+				[
+					SNew(STextBlock).Text(Summary)
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(12, 4)
+				[
+					SNew(STextBlock).AutoWrapText(true).Text(bClean
+						? UiText(TEXT("Sync Git and LFS first. Remove only checked entries from the shared index. Assets are kept."),
+							TEXT("请先同步 Git 和 LFS。仅从共享索引移除勾选项，保留实际资产。"))
+						: UiText(TEXT("Add and update saved textures only. Keep all other records."),
+							TEXT("只新增或更新已保存的贴图，保留其余记录。")))
+				]
+				+ SVerticalBox::Slot().FillHeight(1).Padding(12)
+				[
+					Rows
+				]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right).Padding(12)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth().Padding(8, 0)
+					[
+						SNew(SButton).Text(UiText(TEXT("Cancel"), TEXT("取消"))).OnClicked_Lambda([WeakWindow]
+						{
+							WeakWindow.Pin()->RequestDestroyWindow();
+							return FReply::Handled();
+						})
+					]
+					+ SHorizontalBox::Slot().AutoWidth()
+					[
+						SNew(SButton).Text(bClean ? UiText(TEXT("Remove selected"), TEXT("确认移除所选记录"))
+							: UiText(TEXT("Confirm rebuild"), TEXT("确认重建")))
+						.IsEnabled_Lambda([Choice = Decision, bRemove = bClean]
+						{
+							return !bRemove || !Choice->Selected.IsEmpty();
+						})
+						.OnClicked_Lambda([Choice = Decision, WeakWindow]
+						{
+							Choice->bConfirmed = true;
+							WeakWindow.Pin()->RequestDestroyWindow();
+							return FReply::Handled();
+						})
+					]
+				]);
+
+			FSlateApplication::Get().AddModalWindow(Window, FSlateApplication::Get().GetActiveTopLevelWindow());
+			return Decision->bConfirmed;
+		}
+	};
+
+	static void Notify(const FString& Message)
+	{
+		FMessageDialog::Open(EAppMsgType::Ok, FText::FromString(Message));
+	}
+
+	static void ReviewIndex(bool bClean)
+	{
+		FString Code;
+		FString Error;
+		const FString File = IndexFilename();
+
+		if (!CheckEditorContext(Code, Error) || FApp::IsUnattended() || GIsRunningUnattendedScript || !FSlateApplication::IsInitialized())
+		{
+			UE_LOG(LogAutoBlueprint, Warning, TEXT("%s"), Ui(TEXT("Index confirmation requires an idle interactive editor."),
+				TEXT("请在编辑器空闲时交互确认索引操作。")));
+			return;
+		}
+
+		for (;;)
+		{
+			FScope Scope;
+			FSnapshot Original;
+			FReview Review;
+			FRecords Found;
+
+			Review.bClean = bClean;
+
+			if (!ReadScope(Scope))
+			{
+				Notify(Ui(TEXT("Check index directories in Config/DefaultGame.ini."), TEXT("请检查 Config/DefaultGame.ini 中的索引目录。")));
+				return;
+			}
+
+			if (!ReadIndex(File, Original, Error))
+			{
+				Notify(File + TEXT("\n") + Error);
+				return;
+			}
+
+			if (!WaitForRegistry() || (!bClean && !ScanTextures(Scope, Found, Review.Unreadable)))
+			{
+				Notify(Ui(TEXT("Asset Registry scan incomplete. Try again later."), TEXT("资产注册表未完成扫描，请稍后重试。")));
+				return;
+			}
+
+			for (const auto& Pair : Original.Records)
+			{
+				if (!Scope.Contains(Pair.Key))
+				{
+					Review.Outside.Add(Pair.Key);
+				}
+				else if (!Found.Contains(Pair.Key))
+				{
+					if (IsMissing(Pair.Key))
+					{
+						Review.Unreadable.Remove(Pair.Key);
+						Review.Missing.Add(Pair.Key);
+					}
+					else if (!bClean)
+					{
+						Review.Unreadable.AddUnique(Pair.Key);
+					}
+				}
+			}
+
+			Review.Missing.Sort();
+			Review.Outside.Sort();
+			Review.Unreadable.Sort();
+
+			if (!bClean)
+			{
+				Review.Preview.Build(Original.Records, Found);
+			}
+
+			if (bClean && Review.Outside.IsEmpty() && Review.Missing.IsEmpty())
+			{
+				Notify(Ui(TEXT("No missing or out-of-scope entries."), TEXT("没有本机缺失或范围外的索引记录。")));
+				return;
+			}
+
+			if (!Review.Confirm())
+			{
+				return;
+			}
+
+			if (!Scope.IsCurrent() || !Original.Matches(File))
+			{
+				Notify(Ui(TEXT("Inputs changed. Review the refreshed preview."), TEXT("设置或索引已变化，请重新核对预览。")));
+				continue;
+			}
+
+			if (bClean)
+			{
+				if (!WaitForRegistry())
+				{
+					Notify(Ui(TEXT("Asset scan incomplete. Index unchanged."), TEXT("资产扫描尚未完成，索引未修改。")));
+					return;
+				}
+
+				Review.Preview.Updated = Original.Records;
+
+				for (const FString& Path : Review.Decision->Selected)
+				{
+					if (!Scope.Contains(Path) || IsMissing(Path))
+					{
+						Review.Preview.Updated.Remove(Path);
+					}
+				}
+			}
+
+			const EWriteResult Result = WriteIndex(File, Original, Review.Preview.Updated, Error);
+
+			if (Result == EWriteResult::Changed)
+			{
+				Notify(Ui(TEXT("Index changed. Review the refreshed preview."), TEXT("索引已变化，请重新核对预览。")));
+				continue;
+			}
+
+			if (Result == EWriteResult::Failed)
+			{
+				Notify(File + TEXT("\n") + Error);
+			}
+			else
+			{
+				UE_LOG(LogAutoBlueprint, Log, TEXT("%s %s"), Ui(TEXT("Index operation complete."), TEXT("索引操作完成。")), *File);
+			}
+
+			return;
+		}
+	}
+
+	void Rebuild()
+	{
+		ReviewIndex(false);
+	}
+
+	void Clean()
+	{
+		ReviewIndex(true);
+	}
+}

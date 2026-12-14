@@ -1,5 +1,6 @@
 #include "Writeback/LayoutSaveListener.h"
 
+#include "AutoBlueprintText.h"
 #include "AutoBlueprintEditorContext.h"
 #include "AutoBlueprintLog.h"
 #include "AutoBlueprintSubsystem.h"
@@ -99,8 +100,10 @@ namespace AutoBlueprint
 				continue;
 			}
 
-			const FString Prompt = FString::Printf(TEXT("%s 已保存。是否覆盖这份布局 JSON？\n\n%s\n\n是：用当前蓝图替换整棵控件树和贴图引用（object_path）。\n否：仅保存蓝图。"),
-				*Blueprint->GetName(), *Item.Relative);
+			const FString Prompt = FText::Format(UiText(
+				TEXT("{0} saved. Overwrite this layout JSON?\n\n{1}\n\nYes replaces the entire widget tree and texture references (object_path).\nNo keeps the JSON unchanged."),
+				TEXT("{0} 已保存。是否覆盖这份布局 JSON？\n\n{1}\n\n是：用当前蓝图替换整棵控件树和贴图引用（object_path）。\n否：仅保存蓝图。")),
+				FText::FromString(Blueprint->GetName()), FText::FromString(Item.Relative)).ToString();
 
 			if (FMessageDialog::Open(EAppMsgType::YesNo, EAppReturnType::No, FText::FromString(Prompt)) != EAppReturnType::Yes)
 			{
@@ -112,7 +115,7 @@ namespace AutoBlueprint
 			Blueprint = Item.Blueprint.Get();
 			if (!Blueprint || !OverwriteBoundLayout(*Blueprint, Item.Relative, Error))
 			{
-				FMessageDialog::Open(EAppMsgType::Ok, FText::FromString(TEXT("蓝图已保存；JSON 未更新。\n") + Item.Relative + TEXT("\n") + Error));
+				FMessageDialog::Open(EAppMsgType::Ok, FText::FromString(Ui(TEXT("Blueprint saved. JSON unchanged.\n"), TEXT("蓝图已保存；JSON 未更新。\n")) + Item.Relative + TEXT("\n") + Error));
 			}
 			else
 			{
@@ -164,8 +167,8 @@ namespace AutoBlueprint
 		TArray<FString> Files;
 
 		if (!Desktop->OpenFileDialog(FSlateApplication::Get().FindBestParentWindowHandleForDialogs(nullptr),
-			TEXT("关联源布局"), FPaths::Combine(Project, TEXT("UIBlueprintLayouts")), FString(),
-			TEXT("Layout JSON (*.json)|*.json"), EFileDialogFlags::None, Files) || Files.Num() != 1)
+			Ui(TEXT("Link source layout"), TEXT("关联源布局")), FPaths::Combine(Project, TEXT("UIBlueprintLayouts")), FString(),
+			Ui(TEXT("Layout JSON (*.json)|*.json"), TEXT("布局 JSON (*.json)|*.json")), EFileDialogFlags::None, Files) || Files.Num() != 1)
 		{
 			return;
 		}
@@ -176,14 +179,16 @@ namespace AutoBlueprint
 		if (!FPaths::MakePathRelativeTo(Relative, *FPaths::GetProjectFilePath()) || !Blueprint.IsValid()
 			|| !PrepareLayoutWriteback(*Blueprint.Get(), Relative, Candidate, Error, Target))
 		{
-			FMessageDialog::Open(EAppMsgType::Ok, FText::FromString(TEXT("关联失败。") + Error));
+			FMessageDialog::Open(EAppMsgType::Ok, FText::FromString(Ui(TEXT("Link failed. "), TEXT("关联失败。")) + Error));
 			return;
 		}
 
 		if (Target != Package)
 		{
-			const FString Prompt = FString::Printf(TEXT("将 %s 关联到 %s？\n保存源蓝图时可覆盖该布局，重新生成的目标仍为 %s。"),
-				*Package, *Relative, *Target);
+			const FString Prompt = FText::Format(UiText(
+				TEXT("Link {0} to {1}?\nSaving this Blueprint can overwrite the layout. The generation target remains {2}."),
+				TEXT("将 {0} 关联到 {1}？\n保存源蓝图时可覆盖该布局，重新生成的目标仍为 {2}。")),
+				FText::FromString(Package), FText::FromString(Relative), FText::FromString(Target)).ToString();
 
 			if (FMessageDialog::Open(EAppMsgType::YesNo, EAppReturnType::No, FText::FromString(Prompt)) != EAppReturnType::Yes
 				|| !Blueprint.IsValid())

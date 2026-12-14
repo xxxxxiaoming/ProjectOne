@@ -1,0 +1,160 @@
+#include "Misc/AutomationTest.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+#include "AssetIndex/AssetIndexActions.h"
+#include "AssetIndex/AutoBlueprintIndexSettings.h"
+#include "HAL/FileManager.h"
+#include "HAL/PlatformFileManager.h"
+#include "GenericPlatform/GenericPlatformFile.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Misc/ScopeExit.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAutoBlueprintIndexScopeTest,
+	"AutoBlueprint.AssetIndex.Scope", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FAutoBlueprintIndexScopeTest::RunTest(const FString& Parameters)
+{
+	AutoBlueprint::AssetIndex::FScope Scope;
+
+	Scope.Include = { TEXT("/Game/UI"), TEXT("/Game/Shared/") };
+	Scope.Exclude = { TEXT("/Game/UI/Private") };
+
+	TestTrue(TEXT("Normalize project settings"), Scope.Normalize());
+	TestTrue(TEXT("Shared directory"), Scope.Contains(TEXT("/Game/Shared/Icons/T.T")));
+	TestFalse(TEXT("Directory segment boundary"), Scope.Contains(TEXT("/Game/UIBackup/T.T")));
+	TestFalse(TEXT("Exclusions win"), Scope.Contains(TEXT("/Game/UI/Private/Icons/T.T")));
+	TestTrue(TEXT("P7 sample retained"), Scope.Contains(TEXT("/Game/UI/AutoBlueprintTests/P7Cashier/Textures/T.T")));
+	TestTrue(TEXT("P9 sample retained"), Scope.Contains(TEXT("/Game/UI/AutoBlueprintTests/P9/T.T")));
+
+	const FString Id = FGuid::NewGuid().ToString(EGuidFormats::Digits);
+
+	for (const TCHAR* Phase : { TEXT("P4_"), TEXT("P5_"), TEXT("P6_") })
+	{
+		const FString Path = FString(TEXT("/Game/UI/AutoBlueprintTests/")) + Phase + Id + TEXT("/T.T");
+
+		TestFalse(TEXT("Generated automation fixture excluded"), Scope.Contains(Path));
+	}
+
+	Scope.Include = { TEXT("/Engine/UI/") };
+	TestFalse(TEXT("Project only"), Scope.Normalize());
+
+	Scope.Include = { TEXT("/Game/UI/../Other/") };
+	TestFalse(TEXT("Traversal refused"), Scope.Normalize());
+
+	Scope.Include.Reset();
+	TestFalse(TEXT("Empty whitelist refused"), Scope.Normalize());
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAutoBlueprintIndexStoreTest,
+	"AutoBlueprint.AssetIndex.StoreAndRebuild", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FAutoBlueprintIndexStoreTest::RunTest(const FString& Parameters)
+{
+	using namespace AutoBlueprint::AssetIndex;
+
+	IFileManager& Files = IFileManager::Get();
+	const FString Directory = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir(), TEXT("AutoBlueprint/Tests")) / FGuid::NewGuid().ToString();
+	const FString File = Directory / TEXT("AssetIndex.json");
+	const FString A = TEXT("/Game/UI/A/T_Button.T_Button");
+	const FString B = TEXT("/Game/UI/B/T_Button.T_Button");
+	FString Error;
+	FSnapshot Empty;
+	FSnapshot First;
+	FRecords Saved;
+
+	ON_SCOPE_EXIT
+	{
+		Files.DeleteDirectory(*Directory, false, true);
+	};
+
+	TestTrue(TEXT("Preview without creating directory"), ReadIndex(File, Empty, Error) && !Files.DirectoryExists(*Directory));
+
+	FTextureRecord& Item = Saved.Add(B);
+
+	Item.SourceFile = TEXT("Content/UI/Textures/按钮.png");
+	Item.SourceHash = TEXT("aabbccddeeff00112233445566778899");
+	Item.bKnownImport = true;
+	Item.Size = FIntPoint(20, 10);
+
+	if (!TestTrue(TEXT("Save and reload"), MergeSaved(File, Saved, Error) && ReadIndex(File, First, Error) && First.Records.Contains(B)))
+	{
+		AddError(Error);
+		return false;
+	}
+
+	TestTrue(TEXT("Concurrent first creation refused"), WriteIndex(File, Empty, {}, Error) == EWriteResult::Changed);
+	FRecords Unknown;
+
+	Unknown.Add(B);
+	TestTrue(TEXT("No source data does not erase history"), MergeSaved(File, Unknown, Error) && First.Matches(File));
+
+	Saved.Reset();
+	Saved.Add(A).Size = FIntPoint(4, 8);
+
+	FSnapshot Both;
+
+	if (!TestTrue(TEXT("Merge same-name textures"), MergeSaved(File, Saved, Error) && ReadIndex(File, Both, Error)
+		&& Both.Records.Contains(A) && Both.Records.Contains(B)))
+	{
+		AddError(Error);
+		return false;
+	}
+
+	TestTrue(TEXT("Stale preview refused"), WriteIndex(File, First, First.Records, Error) == EWriteResult::Changed && Both.Matches(File));
+	TestTrue(TEXT("No byte changes on repeat"), MergeSaved(File, Saved, Error) && Both.Matches(File));
+
+	FRebuildPreview Review;
+
+	Review.Build(Both.Records, {});
+	TestTrue(TEXT("Empty registry keeps both records"), Review.Updated.Num() == 2 && Review.Changed.IsEmpty());
+
+	FRecords Scan;
+
+	Scan.Add(B).Size = FIntPoint(21, 10);
+	Scan.Add(TEXT("/Game/UI/C/T.T"));
+	Review.Build(Both.Records, Scan);
+
+	TestTrue(TEXT("Preview counts and field values"), Review.Added.Num() == 1 && Review.Changed.Num() == 1
+		&& Review.Changed[0].Contains(TEXT("width")) && Review.Changed[0].Contains(TEXT("20 → 21")));
+	TestTrue(TEXT("Missing source retains imported MD5"), Review.Updated.FindChecked(B).SourceHash == First.Records.FindChecked(B).SourceHash);
+
+	Scan.FindChecked(B).bKnownImport = true;
+	Scan.FindChecked(B).SourceFile = TEXT("Content/UI/Textures/New.png");
+	Review.Build(Both.Records, Scan);
+
+	TestTrue(TEXT("New import never inherits old hash"), Review.Updated.FindChecked(B).SourceHash.IsEmpty());
+	TestTrue(TEXT("Preview leaves bytes untouched"), Both.Matches(File));
+
+#if PLATFORM_WINDOWS
+	if (FPlatformFileManager::Get().GetPlatformFile().SetReadOnly(*File, true))
+	{
+		TestTrue(TEXT("Read-only refuses replacement"), WriteIndex(File, Both, Review.Updated, Error) == EWriteResult::Failed);
+		FPlatformFileManager::Get().GetPlatformFile().SetReadOnly(*File, false);
+		TestTrue(TEXT("Read-only preserved original"), Both.Matches(File));
+	}
+#endif
+
+	for (const TCHAR* Invalid : { TEXT("{"), TEXT("{\"version\":2,\"assets\":{}}"),
+		TEXT("{\"version\":1,\"assets\":{},\"assets\":{}}"),
+		TEXT("{\"version\":1,\"assets\":{\"/Game/T.T\":{\"name\":\"T\",\"object_path\":\"/Game/X.X\",\"type\":\"Texture2D\",\"properties\":{}}}}") })
+	{
+		FString Unchanged;
+
+		TestTrue(TEXT("Write invalid test input"), FFileHelper::SaveStringToFile(Invalid, *File, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM));
+		TestFalse(TEXT("Incompatible file blocks update"), MergeSaved(File, Saved, Error));
+		TestTrue(TEXT("Original retained"), FFileHelper::LoadFileToString(Unchanged, *File) && Unchanged == Invalid);
+	}
+
+	TArray<FString> Remnants;
+
+	Files.FindFiles(Remnants, *(Directory / TEXT("*.tmp")), true, false);
+	TestTrue(TEXT("Temporary files removed"), Remnants.IsEmpty());
+
+	return true;
+}
+
+#endif

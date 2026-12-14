@@ -1,5 +1,6 @@
 #include "Writeback/LayoutExportMenu.h"
 
+#include "AutoBlueprintText.h"
 #include "AssetRegistry/AssetData.h"
 #include "AutoBlueprintEditorContext.h"
 #include "AutoBlueprintLog.h"
@@ -56,7 +57,7 @@ namespace AutoBlueprint::ExportMenu
 
 		if (!Source.IsValid() || !GetBoundLayoutSource(*Source.Get()).IsEmpty())
 		{
-			FMessageDialog::Open(EAppMsgType::Ok, FText::FromString(TEXT("请选择一个可加载且尚未关联布局的 Widget Blueprint。")));
+			FMessageDialog::Open(EAppMsgType::Ok, FText::FromString(Ui(TEXT("Select one loadable Widget Blueprint without a linked layout."), TEXT("请选择一个可加载且尚未关联布局的 Widget Blueprint。"))));
 			return;
 		}
 
@@ -73,7 +74,7 @@ namespace AutoBlueprint::ExportMenu
 			.Text(bCustom ? FText::FromString(FString::SanitizeFloat(Size.Y)) : FText::GetEmpty());
 		const TSharedRef<STextBlock> Feedback = SNew(STextBlock).WrapTextAt(548);
 		const TSharedRef<SWindow> Window = SNew(SWindow)
-			.Title(FText::FromString(TEXT("导出布局 JSON · ") + Name))
+			.Title(FText::FromString(Ui(TEXT("Export Layout JSON · "), TEXT("导出布局 JSON · ")) + Name))
 			.SizingRule(ESizingRule::Autosized).SupportsMaximize(false).SupportsMinimize(false);
 		const TWeakPtr<SWindow> WeakWindow = Window;
 		const TWeakObjectPtr<UWidgetBlueprint> WeakSource = Source.Get();
@@ -98,18 +99,18 @@ namespace AutoBlueprint::ExportMenu
 			if (!bCustom && (!FDefaultValueHelper::ParseDouble(Width->GetText().ToString(), Manual.X)
 				|| !FDefaultValueHelper::ParseDouble(Height->GetText().ToString(), Manual.Y)))
 			{
-				Feedback->SetText(FText::FromString(TEXT("请填写有效的设计宽度和高度。")));
+				Feedback->SetText(FText::FromString(Ui(TEXT("Enter a valid design width and height."), TEXT("请填写有效的设计宽度和高度。"))));
 				return FReply::Handled();
 			}
 
 			if (!WeakSource.IsValid() || !ExportNewLayout(*WeakSource.Get(), Relative, Target, Manual, Failure))
 			{
-				Feedback->SetText(FText::FromString(Failure.IsEmpty() ? FString(TEXT("源蓝图已失效。")) : Failure));
+				Feedback->SetText(FText::FromString(Failure.IsEmpty() ? FString(Ui(TEXT("The source Blueprint is no longer available."), TEXT("源蓝图已失效。"))) : Failure));
 				return FReply::Handled();
 			}
 
 			UE_LOG(LogAutoBlueprint, Log, TEXT("Exported %s to %s (target %s)"), *WeakSource->GetPathName(), *Relative, *Target);
-			FMessageDialog::Open(EAppMsgType::Ok, FText::FromString(TEXT("已创建 ") + Relative + TEXT("\n源蓝图的关联未改变。")));
+			FMessageDialog::Open(EAppMsgType::Ok, FText::FromString(Ui(TEXT("Created "), TEXT("已创建 ")) + Relative + Ui(TEXT("\nThe source Blueprint association is unchanged."), TEXT("\n源蓝图的关联未改变。"))));
 			return Close();
 		};
 
@@ -119,7 +120,7 @@ namespace AutoBlueprint::ExportMenu
 				SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 4)
 				[
-					SNew(STextBlock).WrapTextAt(548).Text(FText::FromString(TEXT("从当前控件树创建新文件。目标包名用于后续生成，请填写尚未使用的包名。")))
+					SNew(STextBlock).WrapTextAt(548).Text(FText::FromString(Ui(TEXT("Create a file from the current widget tree. Choose an unused target package for subsequent generation."), TEXT("从当前控件树创建新文件。目标包名用于后续生成，请填写尚未使用的包名。"))))
 				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 4)
 				[
@@ -127,19 +128,19 @@ namespace AutoBlueprint::ExportMenu
 				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 4)
 				[
-					Field(TEXT("目标包名"), Package)
+					Field(Ui(TEXT("Target package"), TEXT("目标包名")), Package)
 				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 4)
 				[
-					SNew(STextBlock).Text(FText::FromString(bCustom ? TEXT("已采用 Designer 自定义尺寸。") : TEXT("请输入设计尺寸（1 到 16384）。")))
+					SNew(STextBlock).Text(FText::FromString(bCustom ? Ui(TEXT("Using the custom Designer dimensions."), TEXT("已采用 Designer 自定义尺寸。")) : Ui(TEXT("Enter design dimensions (1 to 16384)."), TEXT("请输入设计尺寸（1 到 16384）。"))))
 				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 4)
 				[
-					Field(TEXT("设计宽度"), Width)
+					Field(Ui(TEXT("Design width"), TEXT("设计宽度")), Width)
 				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 4)
 				[
-					Field(TEXT("设计高度"), Height)
+					Field(Ui(TEXT("Design height"), TEXT("设计高度")), Height)
 				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0, 6)
 				[
@@ -150,11 +151,11 @@ namespace AutoBlueprint::ExportMenu
 					SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().AutoWidth().Padding(6, 0)
 					[
-						SNew(SButton).Text(FText::FromString(TEXT("取消"))).OnClicked_Lambda(Close)
+						SNew(SButton).Text(FText::FromString(Ui(TEXT("Cancel"), TEXT("取消")))).OnClicked_Lambda(Close)
 					]
 					+ SHorizontalBox::Slot().AutoWidth()
 					[
-						SNew(SButton).Text(FText::FromString(TEXT("导出"))).OnClicked_Lambda(Export)
+						SNew(SButton).Text(FText::FromString(Ui(TEXT("Export"), TEXT("导出")))).OnClicked_Lambda(Export)
 					]
 				]
 			]);
@@ -168,8 +169,8 @@ namespace AutoBlueprint::ExportMenu
 
 		if (Context && Context->SelectedAssets.Num() == 1)
 		{
-			Section.AddMenuEntry(TEXT("AutoBlueprintExportLayout"), FText::FromString(TEXT("导出布局 JSON…")),
-				FText::FromString(TEXT("将未关联的 Widget Blueprint 导出为新的布局文件。")), FSlateIcon(),
+			Section.AddMenuEntry(TEXT("AutoBlueprintExportLayout"), FText::FromString(Ui(TEXT("Export Layout JSON…"), TEXT("导出布局 JSON…"))),
+				FText::FromString(Ui(TEXT("Export an unlinked Widget Blueprint to a new layout file."), TEXT("将未关联的 Widget Blueprint 导出为新的布局文件。"))), FSlateIcon(),
 				FUIAction(FExecuteAction::CreateStatic(&OpenDialog, Context->SelectedAssets[0])));
 		}
 	}

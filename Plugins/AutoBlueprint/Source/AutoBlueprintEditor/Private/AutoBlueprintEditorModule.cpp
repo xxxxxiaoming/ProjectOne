@@ -1,5 +1,8 @@
 #include "Modules/ModuleManager.h"
 
+#include "AssetIndex/AssetIndexActions.h"
+#include "AssetIndex/TextureIndex.h"
+#include "AutoBlueprintText.h"
 #include "AutoBlueprintLibrary.h"
 #include "AutoBlueprintLog.h"
 #include "Writeback/LayoutSaveListener.h"
@@ -86,11 +89,23 @@ public:
 	{
 		FModuleManager::LoadModuleChecked<IModuleInterface>(TEXT("UMGEditor"));
 		LayoutSaves.Start();
+		TextureSaves.Start();
+
+		RebuildCommand = MakeUnique<FAutoConsoleCommand>(TEXT("AutoBlueprint.RebuildAssetIndex"),
+			TEXT("Preview changes to the shared texture index."),
+			FConsoleCommandDelegate::CreateStatic(&AutoBlueprint::AssetIndex::Rebuild));
+		CleanCommand = MakeUnique<FAutoConsoleCommand>(TEXT("AutoBlueprint.CleanAssetIndex"),
+			TEXT("Review stale index entries and remove selected entries."),
+			FConsoleCommandDelegate::CreateStatic(&AutoBlueprint::AssetIndex::Clean));
+
 		UToolMenus::RegisterStartupCallback(FSimpleMulticastDelegate::FDelegate::CreateRaw(this, &FAutoBlueprintEditorModule::RegisterMenus));
 
 		BindCommand = MakeUnique<FAutoConsoleCommand>(TEXT("AutoBlueprint.BindLayout"),
 			TEXT("Associate an existing Widget Blueprint package with its layout JSON."),
 			FConsoleCommandWithArgsDelegate::CreateRaw(&LayoutSaves, &AutoBlueprint::FLayoutSaveListener::BindExisting));
+
+		RefreshDescriptions();
+		FInternationalization::Get().OnCultureChanged().AddRaw(this, &FAutoBlueprintEditorModule::RefreshDescriptions);
 
 		RunCommand = MakeUnique<FAutoConsoleCommand>(
 			TEXT("AutoBlueprint.Run"),
@@ -119,6 +134,10 @@ public:
 		// Remove all delegates into this module. No task VM survives its command invocation.
 		UToolMenus::UnRegisterStartupCallback(this);
 		UToolMenus::UnregisterOwner(this);
+		FInternationalization::Get().OnCultureChanged().RemoveAll(this);
+		TextureSaves.Stop();
+		RebuildCommand.Reset();
+		CleanCommand.Reset();
 		BindCommand.Reset();
 		LayoutSaves.Stop();
 		ErrorCommand.Reset();
@@ -135,8 +154,26 @@ public:
 	}
 
 private:
+	AutoBlueprint::AssetIndex::FTextureListener TextureSaves;
+	TUniquePtr<FAutoConsoleCommand> RebuildCommand;
+	TUniquePtr<FAutoConsoleCommand> CleanCommand;
 	AutoBlueprint::FLayoutSaveListener LayoutSaves;
 	TUniquePtr<FAutoConsoleCommand> BindCommand;
+
+	void RefreshDescriptions()
+	{
+		auto SetDescription = [](const TCHAR* Name, const TCHAR* English, const TCHAR* Chinese)
+		{
+			if (IConsoleObject* Command = IConsoleManager::Get().FindConsoleObject(Name))
+			{
+				Command->SetHelp(AutoBlueprint::Ui(English, Chinese));
+			}
+		};
+
+		SetDescription(TEXT("AutoBlueprint.RebuildAssetIndex"), TEXT("Preview changes to the shared texture index."), TEXT("预览并重建共享贴图索引。"));
+		SetDescription(TEXT("AutoBlueprint.CleanAssetIndex"), TEXT("Review stale index entries and remove selected entries."), TEXT("核对并移除勾选的失效索引记录。"));
+		SetDescription(TEXT("AutoBlueprint.BindLayout"), TEXT("Associate an existing Widget Blueprint with a layout JSON."), TEXT("为现有控件蓝图关联布局 JSON。"));
+	}
 
 	void RegisterMenus()
 	{
@@ -203,8 +240,11 @@ private:
 			UE_LOG(LogAutoBlueprint, Error, TEXT("INVALID_ARGUMENTS: AutoBlueprint.Help takes no arguments."));
 			return;
 		}
-		UE_LOG(LogAutoBlueprint, Log, TEXT("AutoBlueprint.BindLayout <widget_package_path> [export_target_package] - choose the JSON for an existing blueprint."));
-		UE_LOG(LogAutoBlueprint, Log, TEXT("Export layout JSON: right-click one unbound Widget Blueprint in the Content Browser."));
+		UE_LOG(LogAutoBlueprint, Log, TEXT("AutoBlueprint.RebuildAssetIndex / AutoBlueprint.CleanAssetIndex - %s"),
+			AutoBlueprint::Ui(TEXT("Preview a rebuild or select entries to remove."), TEXT("预览重建或勾选待移除的索引记录。")));
+		UE_LOG(LogAutoBlueprint, Log, TEXT("AutoBlueprint.BindLayout <widget_package_path> [export_target_package] - %s"),
+			AutoBlueprint::Ui(TEXT("Choose the JSON for an existing blueprint."), TEXT("为现有蓝图选择布局 JSON。")));
+		UE_LOG(LogAutoBlueprint, Log, TEXT("%s"), AutoBlueprint::Ui(TEXT("Right-click one unbound Widget Blueprint to export layout JSON."), TEXT("右键单个未关联蓝图即可导出布局 JSON。")));
 		UE_LOG(LogAutoBlueprint, Log, TEXT("AutoBlueprint.Run <relative_script.lua> [arguments...] - root: Plugins/AutoBlueprint/Scripts/Lua"));
 		UE_LOG(LogAutoBlueprint, Log, TEXT("AutoBlueprint.Run examples/hello.lua - no asset writes; quote arguments containing spaces."));
 		UE_LOG(LogAutoBlueprint, Log, TEXT("Run arguments: double quotes wrap whole arguments; empty quotes preserve an empty argument. Whitespace inside quotes becomes one space; inside quotes, \\\" and \\\\ escape quotes and backslashes. Other commands retain their existing argument rules."));

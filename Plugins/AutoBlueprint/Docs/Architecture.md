@@ -534,3 +534,9 @@ Schema v1 用 UserWidget 节点引用已保存的项目 Widget Blueprint 生成�
 Editor 模块通过 ToolMenus 注册内容浏览器的单选菜单，关闭时解除委托和菜单。导出对话框从生成类默认对象读取自定义设计尺寸，必要时接收手工输入。`LayoutExport` 组装 Schema v1 文档头，复用 `WritebackFile::BuildCandidate` 导出当前模板树并验证还原结果。新文件调用生成入口的 `ValidateLayoutJson` 检查包名、冲突和依赖。已有文件的回写允许目标资产存在，仍需核对绑定和文件内容。
 
 Win64 在目标目录中写完临时文件后用不覆盖已有目标的 `MoveFileW` 创建新文件。源蓝图保持未关联，后续可显式执行 `BindLayout`。跨包关联额外记录 `AutoBlueprint.LayoutTarget`，保留原有 `LayoutOwner` 身份检查。旧绑定没有此字段时继续用源蓝图自己的包名校验。
+
+## 共享贴图索引
+
+Editor 模块中的 `Private/AssetIndex/` 独立观察贴图包保存成功事件，按对象路径合并同轮记录。重建从磁盘资产注册表读取导入信息，清理需另行勾选。三种操作共用目录规则、版本校验和文件替换逻辑。索引写入失败不会回滚已保存的资产。Python 离线查询读取共享 JSON，供 Agent 编写布局时选择引用。实际生成继续使用原有布局校验和 CreateOnly 约束。见[资源索引方案](AssetIndex-Design.md)。
+
+索引与布局回写界面通过 `AutoBlueprintText.h` 根据编辑器当前语言选取中文或英文。用户数据、布局字段和错误码独立于显示语言。

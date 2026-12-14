@@ -1,5 +1,7 @@
 #include "Writeback/LayoutWriteback.h"
 
+#include "AutoBlueprintText.h"
+#include "Writeback/LayoutDiagnosticText.h"
 #include "Blueprint/WidgetTree.h"
 #include "HAL/FileManager.h"
 #include "Layout/LayoutValidation.h"
@@ -38,12 +40,12 @@ namespace AutoBlueprint
 		{
 			if (Result.Diagnostics.IsEmpty())
 			{
-				return TEXT("布局校验失败。");
+				return Ui(TEXT("Layout validation failed."), TEXT("布局校验失败。"));
 			}
 
 			const FAutoBlueprintDiagnostic& D = Result.Diagnostics[0];
 
-			return D.Code + TEXT(" ") + D.WidgetName + TEXT(" ") + D.JsonPath + TEXT(" ") + D.Message;
+			return LayoutDiagnosticText(D);
 		}
 
 		bool Validate(const FString& Json, FString& Error, FLayoutSpec* Exported = nullptr)
@@ -68,7 +70,7 @@ namespace AutoBlueprint
 
 			if (!IsWritableLayoutPath(Relative) || !ReadLayoutFile(Relative, Json, Result))
 			{
-				Error = TEXT("请选择 UIBlueprintLayouts 下现有且可读的 JSON（最大 1 MiB）。");
+				Error = Ui(TEXT("Choose an existing readable JSON file under UIBlueprintLayouts (up to 1 MiB)."), TEXT("请选择 UIBlueprintLayouts 下现有且可读的 JSON（最大 1 MiB）。"));
 				return false;
 			}
 
@@ -89,7 +91,7 @@ namespace AutoBlueprint
 			if (!ParseLayoutDocument(Original, Document, Result)
 				|| Document->GetObjectField(TEXT("asset"))->GetStringField(TEXT("package_path")) != ExpectedPackage)
 			{
-				Error = TEXT("源布局的 asset.package_path 与预期目标不一致。关联导出的布局时请在 BindLayout 中指定目标包名。");
+				Error = Ui(TEXT("Source asset.package_path differs from the expected target. Specify the exported target package in BindLayout."), TEXT("源布局的 asset.package_path 与预期目标不一致。关联导出的布局时请在 BindLayout 中指定目标包名。"));
 				return false;
 			}
 
@@ -101,7 +103,7 @@ namespace AutoBlueprint
 		{
 			if (!Blueprint.WidgetTree || !Blueprint.WidgetTree->NamedSlotBindings.IsEmpty())
 			{
-				Error = Blueprint.GetName() + TEXT("：缺少 WidgetTree 或包含无法导出的继承 NamedSlotBindings。");
+				Error = Blueprint.GetName() + Ui(TEXT(" - Missing WidgetTree or unsupported inherited NamedSlotBindings."), TEXT("：缺少 WidgetTree 或包含无法导出的继承 NamedSlotBindings。"));
 				return false;
 			}
 
@@ -116,7 +118,7 @@ namespace AutoBlueprint
 			if (!FJsonSerializer::Serialize(Document, TJsonWriterFactory<>::Create(&Candidate))
 				|| FTCHARToUTF8(*Candidate).Length() > 1024 * 1024)
 			{
-				Error = TEXT("布局无法编码或超过 1 MiB。");
+				Error = Ui(TEXT("Layout cannot be encoded or exceeds 1 MiB."), TEXT("布局无法编码或超过 1 MiB。"));
 				return false;
 			}
 
@@ -200,7 +202,7 @@ namespace AutoBlueprint
 
 		if (Blueprint.GetOutermost()->IsDirty() || Relative.IsEmpty() || GetBoundLayoutSource(Blueprint) != Relative)
 		{
-			Error = TEXT("蓝图或来源关联已变更，请重新保存蓝图。");
+			Error = Ui(TEXT("Blueprint or layout association changed. Save the Blueprint again."), TEXT("蓝图或来源关联已变更，请重新保存蓝图。"));
 			return false;
 		}
 
@@ -223,7 +225,7 @@ namespace AutoBlueprint
 
 		if (Status)
 		{
-			Error = TEXT("无法访问布局目录。");
+			Error = Ui(TEXT("Cannot access the layout directory."), TEXT("无法访问布局目录。"));
 			return false;
 		}
 
@@ -233,7 +235,7 @@ namespace AutoBlueprint
 
 		if (Status || bLink || WithinRoot.empty() || *WithinRoot.begin() == ".." || Files.IsReadOnly(*Full))
 		{
-			Error = TEXT("源文件只读、无法访问或位于布局目录之外。");
+			Error = Ui(TEXT("The source is read-only, inaccessible or outside the layout directory."), TEXT("源文件只读、无法访问或位于布局目录之外。"));
 			return false;
 		}
 
@@ -244,7 +246,7 @@ namespace AutoBlueprint
 
 		if (!FFileHelper::SaveStringToFile(Candidate, *Temporary, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
 		{
-			Error = TEXT("无法写入临时布局文件。");
+			Error = Ui(TEXT("Cannot write the temporary layout file."), TEXT("无法写入临时布局文件。"));
 			return false;
 		}
 
@@ -254,7 +256,7 @@ namespace AutoBlueprint
 			|| WritebackFile::BoundTarget(Blueprint) != Target
 			|| !WritebackFile::Read(Relative, Latest, Error) || !Latest.Equals(Original, ESearchCase::CaseSensitive))
 		{
-			Error = TEXT("源布局刚刚发生变更或已不可读，请重新保存并确认。");
+			Error = Ui(TEXT("The source layout changed or became unreadable. Save again and confirm."), TEXT("源布局刚刚发生变更或已不可读，请重新保存并确认。"));
 			return false;
 		}
 
@@ -262,7 +264,7 @@ namespace AutoBlueprint
 		std::filesystem::rename(WritebackFile::NativePath(Temporary), Destination, Status);
 		if (Status)
 		{
-			Error = TEXT("无法替换源文件，请检查文件权限或占用状态。");
+			Error = Ui(TEXT("Cannot replace the source file. Check permissions and file locks."), TEXT("无法替换源文件，请检查文件权限或占用状态。"));
 			return false;
 		}
 

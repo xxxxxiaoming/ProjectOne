@@ -1,5 +1,7 @@
 #include "Writeback/LayoutFidelity.h"
 
+#include "AutoBlueprintText.h"
+#include "Writeback/LayoutDiagnosticText.h"
 #include "Assets/ResolvedResources.h"
 #include "Blueprint/WidgetTree.h"
 #include "Blueprint/UserWidget.h"
@@ -56,7 +58,7 @@ namespace AutoBlueprint::Fidelity
 	{
 		if (Source.GetClass() != Copy.GetClass())
 		{
-			Error = Path + TEXT("：重新生成时类型不一致。");
+			Error = Path + Ui(TEXT(" - Type differs on regeneration."), TEXT("：重新生成时类型不一致。"));
 			return false;
 		}
 
@@ -82,7 +84,7 @@ namespace AutoBlueprint::Fidelity
 
 			if (!It->Identical_InContainer(&Source, &Copy))
 			{
-				Error = Path + TEXT("：布局协议无法还原属性 ") + PropertyPath(**It, &Source, &Copy);
+				Error = Path + Ui(TEXT(" - The layout cannot reproduce property "), TEXT("：布局协议无法还原属性 ")) + PropertyPath(**It, &Source, &Copy);
 				return false;
 			}
 		}
@@ -106,7 +108,7 @@ namespace AutoBlueprint::Fidelity
 	{
 		if (!Source || !Copy || Source->GetFName() != Copy->GetFName() || Source->bIsVariable != Copy->bIsVariable)
 		{
-			Error = Path + TEXT("：无法还原控件名称、结构或变量标记。");
+			Error = Path + Ui(TEXT(" - Cannot reproduce widget name, structure or variable flag."), TEXT("：无法还原控件名称、结构或变量标记。"));
 			return false;
 		}
 
@@ -117,7 +119,7 @@ namespace AutoBlueprint::Fidelity
 
 		if ((Source->Slot == nullptr) != (Copy->Slot == nullptr))
 		{
-			Error = Path + TEXT("：无法还原 Slot。");
+			Error = Path + Ui(TEXT(" - Cannot reproduce the slot."), TEXT("：无法还原 Slot。"));
 			return false;
 		}
 
@@ -154,13 +156,13 @@ bool AutoBlueprint::VerifyLayoutFidelity(UWidget& Source, const FLayoutSpec& Lay
 	{
 		if (Result.Diagnostics.IsEmpty())
 		{
-			Error = TEXT("无法解析布局资源。");
+			Error = Ui(TEXT("Cannot resolve layout resources."), TEXT("无法解析布局资源。"));
 			return false;
 		}
 
 		const FAutoBlueprintDiagnostic& Diagnostic = Result.Diagnostics[0];
 
-		Error = Diagnostic.WidgetName + TEXT(" ") + Diagnostic.JsonPath + TEXT(" ") + Diagnostic.Message;
+		Error = LayoutDiagnosticText(Diagnostic);
 		return false;
 	}
 

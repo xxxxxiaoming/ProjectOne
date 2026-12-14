@@ -1,5 +1,6 @@
 #include "Writeback/LayoutTemplate.h"
 
+#include "AutoBlueprintText.h"
 #include "Blueprint/UserWidget.h"
 #include "Components/BorderSlot.h"
 #include "Components/ButtonSlot.h"
@@ -106,14 +107,14 @@ namespace AutoBlueprint::LayoutTemplate
 
 			if (A.Minimum.X > A.Maximum.X || A.Minimum.Y > A.Maximum.Y)
 			{
-				Error = TEXT("Slot.LayoutData.Anchors 最小锚点不能大于最大锚点。");
+				Error = Ui(TEXT("Slot.LayoutData.Anchors minimum cannot exceed maximum."), TEXT("Slot.LayoutData.Anchors 最小锚点不能大于最大锚点。"));
 				return false;
 			}
 
 			if ((A.Minimum.X == A.Maximum.X && Offsets.Right < 0)
 				|| (A.Minimum.Y == A.Maximum.Y && Offsets.Bottom < 0))
 			{
-				Error = TEXT("Slot.LayoutData.Offsets 固定锚点的宽高不能为负数。");
+				Error = Ui(TEXT("Slot.LayoutData.Offsets width and height must be nonnegative for fixed anchors."), TEXT("Slot.LayoutData.Offsets 固定锚点的宽高不能为负数。"));
 				return false;
 			}
 
@@ -252,7 +253,7 @@ namespace AutoBlueprint::LayoutTemplate
 		{
 			if (!Widget || ++Count > 1024 || Depth > 32)
 			{
-				Error = Path + TEXT("：控件缺失或超出布局层级、节点数限制。");
+				Error = Path + Ui(TEXT(" - Missing widget or layout depth or node limit exceeded."), TEXT("：控件缺失或超出布局层级、节点数限制。"));
 				return false;
 			}
 
@@ -262,7 +263,7 @@ namespace AutoBlueprint::LayoutTemplate
 
 			if (!Type || (!Host && Type->GetClass() != Widget->GetClass()))
 			{
-				Error = Path + TEXT("：不支持的控件类型 ") + TypeName;
+				Error = Path + Ui(TEXT(" - Unsupported widget type "), TEXT("：不支持的控件类型 ")) + TypeName;
 				return false;
 			}
 
@@ -275,7 +276,7 @@ namespace AutoBlueprint::LayoutTemplate
 			LayoutProperties(*Props, *Widget);
 			if (!WriteWidgetPropertiesToJson(Node, *Props, *Widget, Textures, Error))
 			{
-				Error = Path + TEXT("：") + Error;
+				Error = Path + Ui(TEXT(" - "), TEXT("：")) + Error;
 				return false;
 			}
 
@@ -295,7 +296,7 @@ namespace AutoBlueprint::LayoutTemplate
 				}
 				else if (!Child || !ReadSlot(*Slot, Child->Slot, Error))
 				{
-					Error = ChildPath + TEXT("：") + (Error.IsEmpty() ? FString(TEXT("无法导出当前 Slot 类型。")) : Error);
+					Error = ChildPath + Ui(TEXT(" - "), TEXT("：")) + (Error.IsEmpty() ? FString(Ui(TEXT("Cannot export this slot type."), TEXT("无法导出当前 Slot 类型。"))) : Error);
 					return false;
 				}
 

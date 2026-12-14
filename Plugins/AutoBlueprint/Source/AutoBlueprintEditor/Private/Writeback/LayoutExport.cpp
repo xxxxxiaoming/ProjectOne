@@ -1,5 +1,6 @@
 #include "Writeback/LayoutExport.h"
 
+#include "AutoBlueprintText.h"
 #include "AutoBlueprintEditorContext.h"
 #include "Blueprint/UserWidget.h"
 #include "Dom/JsonObject.h"
@@ -30,7 +31,7 @@ namespace AutoBlueprint::LayoutExport
 
 		if (!Files.DirectoryExists(*LayoutRoot) && !Files.MakeDirectory(*LayoutRoot))
 		{
-			Error = TEXT("无法创建 UIBlueprintLayouts 目录。");
+			Error = Ui(TEXT("Cannot create the UIBlueprintLayouts directory."), TEXT("无法创建 UIBlueprintLayouts 目录。"));
 			return false;
 		}
 
@@ -40,7 +41,7 @@ namespace AutoBlueprint::LayoutExport
 
 		if (Status)
 		{
-			Error = TEXT("无法解析项目目录。");
+			Error = Ui(TEXT("Cannot resolve the project directory."), TEXT("无法解析项目目录。"));
 			return false;
 		}
 
@@ -49,7 +50,7 @@ namespace AutoBlueprint::LayoutExport
 
 		if (Status || Within.empty() || *Within.begin() == "..")
 		{
-			Error = TEXT("请使用 UIBlueprintLayouts 下已有的目录。");
+			Error = Ui(TEXT("Choose an existing directory under UIBlueprintLayouts."), TEXT("请使用 UIBlueprintLayouts 下已有的目录。"));
 			return false;
 		}
 
@@ -63,7 +64,7 @@ namespace AutoBlueprint::LayoutExport
 		if (!FFileHelper::SaveStringToFile(Json, *Temp, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,
 			&Files, FILEWRITE_NoReplaceExisting))
 		{
-			Error = TEXT("无法写入临时文件，请检查目录权限和磁盘空间。");
+			Error = Ui(TEXT("Cannot write a temporary file. Check directory permissions and free space."), TEXT("无法写入临时文件，请检查目录权限和磁盘空间。"));
 			return false;
 		}
 
@@ -78,8 +79,8 @@ namespace AutoBlueprint::LayoutExport
 		if (!bCreated)
 		{
 			Error = Status == std::errc::file_exists || Files.FileExists(*Full)
-				? TEXT("同名文件已存在，请换一个文件名。")
-				: TEXT("无法创建布局文件，请检查目录权限、文件名和文件系统支持。");
+				? Ui(TEXT("This file already exists. Choose a different name."), TEXT("同名文件已存在，请换一个文件名。"))
+				: Ui(TEXT("Cannot create the layout. Check permissions, filename and file system support."), TEXT("无法创建布局文件，请检查目录权限、文件名和文件系统支持。"));
 			return false;
 		}
 
@@ -110,19 +111,20 @@ bool AutoBlueprint::ExportNewLayout(UWidgetBlueprint& Blueprint, const FString& 
 	Error.Reset();
 	if (!CheckEditorContext(Code, Error))
 	{
+		Error = Ui(TEXT("Stop PIE or simulation and wait for the editor to be idle before exporting."), TEXT("请停止运行或模拟，等待编辑器空闲后再导出。"));
 		return false;
 	}
 
 	if (!GetBoundLayoutSource(Blueprint).IsEmpty())
 	{
-		Error = TEXT("此蓝图已关联布局，请通过保存蓝图回写。");
+		Error = Ui(TEXT("This Blueprint already has a layout. Save the Blueprint to update it."), TEXT("此蓝图已关联布局，请通过保存蓝图回写。"));
 		return false;
 	}
 
 	if (!IsWritableLayoutPath(Relative) || !FPaths::ValidatePath(Relative)
 		|| FPaths::GetCleanFilename(Relative).Len() <= 5)
 	{
-		Error = TEXT("请指定 UIBlueprintLayouts 下的新 .json 文件。");
+		Error = Ui(TEXT("Specify a new .json file under UIBlueprintLayouts."), TEXT("请指定 UIBlueprintLayouts 下的新 .json 文件。"));
 		return false;
 	}
 
@@ -130,13 +132,13 @@ bool AutoBlueprint::ExportNewLayout(UWidgetBlueprint& Blueprint, const FString& 
 
 	if (IFileManager::Get().FileExists(*Full))
 	{
-		Error = TEXT("同名文件已存在，请换一个文件名。");
+		Error = Ui(TEXT("This file already exists. Choose a different name."), TEXT("同名文件已存在，请换一个文件名。"));
 		return false;
 	}
 
 	if (TargetPackage.Len() >= NAME_SIZE)
 	{
-		Error = TEXT("目标包名过长。");
+		Error = Ui(TEXT("The target package name is too long."), TEXT("目标包名过长。"));
 		return false;
 	}
 
@@ -145,7 +147,7 @@ bool AutoBlueprint::ExportNewLayout(UWidgetBlueprint& Blueprint, const FString& 
 
 	if (!LayoutExport::ValidSize(Size))
 	{
-		Error = TEXT("请填写设计宽高，每项范围为 1 到 16384。");
+		Error = Ui(TEXT("Enter design dimensions between 1 and 16384."), TEXT("请填写设计宽高，每项范围为 1 到 16384。"));
 		return false;
 	}
 

@@ -1,6 +1,6 @@
 # AutoBlueprint 资源索引实现方案
 
-适用 UE 5.3.2 Win64 Editor、UnLua 2.3.6。两阶段需求已确认，功能待开发。交付顺序和验收场景见[实现计划](AssetIndex-Plan.md)。
+适用 UE 5.3.2 Win64 Editor、UnLua 2.3.6。第一阶段已实现，验收进度见[验证记录第 5 节](AssetIndex-Validation.md#5-检查记录与本地验收)。第二阶段待开发。交付顺序和验收场景见[实现计划](AssetIndex-Plan.md)。
 
 ## 1. AI 如何复用项目资产
 
@@ -14,6 +14,10 @@ GUI 设计师或上游 Agent 已备好设计稿和 PNG。编写布局的 Agent �
 | UI Blueprint Agent | 信任共享索引，结合源图、预览图、业务模块和用途选择候选。无法可靠消除歧义时询问用户。将选择写入 `layout.json`。 |
 
 **第一阶段**交付通用机制、Texture2D 索引和离线查询。**第二阶段**扩展到 Widget Blueprint、预览图和布局描述双向同步。第一阶段仍可使用已有 P9 类引用能力。
+
+### 编辑器语言
+
+资源索引与 Layout Writeback 的功能说明、菜单、工具提示、按钮、确认框、结果与错误提示跟随 UE Editor 的显示语言。中文环境显示简体中文文案，英文及其他环境显示英文。切换后重新打开菜单或对话框即可使用当前语言。此约定同样适用于第二阶段的标记、取消标记、编辑组件描述和刷新预览。保留用户填写的组件描述、标签、路径、控件名和诊断码原文。语言切换不改变索引、布局或资产内容。
 
 ## 2. 文件、目录与数据契约
 
@@ -70,7 +74,7 @@ GUI 设计师或上游 Agent 已备好设计稿和 PNG。编写布局的 Agent �
 
 ### 2.2 收录范围
 
-在 `/Game` 下配置一个或多个 UE 包目录，建议默认包含 `/Game/UI/`。按完整目录段递归匹配，排除优先。例如 `/Game/UI/` 不匹配 `/Game/UIBackup/`。增量登记和重建共用相同规则。隔离自动化测试产生的临时资产，包括测试结束后仍留在磁盘的资产。保留 P7、P9 人工验收样例的收录能力。
+在 Project Settings → Plugins → AutoBlueprint 中配置一个或多个 `/Game` 下的 UE 包目录，默认包含 `/Game/UI/`。每行一个目录，点击「应用目录设置」保存。按完整目录段递归匹配，排除优先。例如 `/Game/UI/` 不匹配 `/Game/UIBackup/`。增量登记和重建共用相同规则。隔离自动化测试产生的临时资产，包括测试结束后仍留在磁盘的资产。保留 P7、P9 人工验收样例的收录能力。
 
 | 情况 | 行为 |
 | --- | --- |
@@ -122,7 +126,7 @@ GUI 设计师或上游 Agent 已备好设计稿和 PNG。编写布局的 Agent �
 3. 首次建索引和后续重建都需要预览后再次确认。取消保留原文件字节，尚无文件时不创建。确认后仅合并新增和更新，不隐式删除。
 4. 预览后若索引文件或目录配置变化，废弃旧差异，重新预览并再次确认。增量写入遇到外部变化时重新读取合并，不能用旧快照覆盖新文件。
 
-资产移动或改名后，新路径可重新登记。旧记录进入独立的「清理失效索引」操作。列出本地缺失候选，用户显式选择并确认后只移除所选项。执行前复核状态，已恢复的资产不再清理。
+资产移动或改名后，新路径可重新登记。旧记录进入独立的「清理失效索引」操作（`AutoBlueprint.CleanAssetIndex`）。列出本地缺失候选，用户显式选择并确认后只移除所选项。执行前复核状态，已恢复的资产不再清理。
 
 ## 5. 第二阶段 · Widget Blueprint
 
@@ -174,12 +178,19 @@ GUI 设计师或上游 Agent 已备好设计稿和 PNG。编写布局的 Agent �
 
 ## 6. 离线查询约定
 
-在项目根目录调用。下列命令为拟实现的接口，按条件组合筛选，标准输出为稳定排序的 JSON 结果数组。成功无匹配返回空数组，参数、读取或格式错误通过标准错误和非零退出码报告。工具只读，不依赖 UE、Git LFS 或本地资产，不写入或返回 `local_status`。
+在项目根目录调用。按条件组合筛选，标准输出为稳定排序的 JSON 结果数组。成功无匹配返回空数组，参数、读取或格式错误通过标准错误和非零退出码报告。工具只读，不依赖 UE、Git LFS 或本地资产，不写入或返回 `local_status`。
 
 ```bash
 python Plugins/AutoBlueprint/Scripts/Tools/query_asset_index.py --source Content/UI/Textures/T_Cashier_DenomKey.png
 python Plugins/AutoBlueprint/Scripts/Tools/query_asset_index.py --type Texture2D --name T_Cashier_DenomKey
 python Plugins/AutoBlueprint/Scripts/Tools/query_asset_index.py --hash 10ce7ee28d0ec66abc46e1d3028673f9
+python Plugins/AutoBlueprint/Scripts/Tools/query_asset_index.py --directory /Game/UI/AutoBlueprintTests/P7Cashier --type Texture2D
+python Plugins/AutoBlueprint/Scripts/Tools/query_asset_index.py --object-path /Game/UI/AutoBlueprintTests/P7Cashier/Textures/T_Cashier_DenomKey.T_Cashier_DenomKey
+```
+
+第二阶段计划新增以下查询。
+
+```bash
 python Plugins/AutoBlueprint/Scripts/Tools/query_asset_index.py --directory /Game/UI/AutoBlueprintTests/P9 --type WidgetBlueprint --reusable
 python Plugins/AutoBlueprint/Scripts/Tools/query_asset_index.py --tag Button --description 确认
 python Plugins/AutoBlueprint/Scripts/Tools/query_asset_index.py --object-path /Game/UI/AutoBlueprintTests/P9/WBP_Confirm.WBP_Confirm

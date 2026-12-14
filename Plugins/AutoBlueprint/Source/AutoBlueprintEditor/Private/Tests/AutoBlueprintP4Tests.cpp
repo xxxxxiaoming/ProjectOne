@@ -2,6 +2,8 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "AssetIndex/AutoBlueprintIndexSettings.h"
+#include "AssetIndex/TextureIndex.h"
 #include "Assets/CreateOnlyAssetWriter.h"
 #include "AutoBlueprintEditorContext.h"
 #include "AutoBlueprintLibrary.h"
@@ -28,6 +30,7 @@
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "Misc/ScopeExit.h"
+#include "Misc/SecureHash.h"
 #include "Modules/ModuleManager.h"
 #include "PackageTools.h"
 #include "Serialization/JsonReader.h"
@@ -390,6 +393,24 @@ bool FAutoBlueprintP4PersistenceTest::RunTest(const FString& Parameters)
 	}
 
 	UWorld* World = GEditor->GetEditorWorldContext().World();
+	// Read the real saved import record after package reload without publishing a test entry.
+	const UTexture2D* Imported = FindObject<UTexture2D>(nullptr, *(Fixture.Base + TEXT("/T_button.T_button")));
+
+	if (TestNotNull(TEXT("Reloaded button texture"), Imported))
+	{
+		const AutoBlueprint::AssetIndex::FTextureRecord Record = AutoBlueprint::AssetIndex::DescribeTexture(*Imported);
+		const FString Source = Fixture.SourceDirectory / TEXT("button.png");
+		const FString ExpectedHash = LexToString(FMD5Hash::HashFile(*(FPaths::ProjectDir() / Source)));
+		AutoBlueprint::AssetIndex::FScope Scope;
+
+		Scope.Include.Add(TEXT("/Game/UI/"));
+
+		TestFalse(TEXT("Retained test textures never enter the shared index"), Scope.Contains(Imported->GetPathName()));
+		TestTrue(TEXT("Index source is relative to project"), Record.SourceFile.Equals(Source, ESearchCase::CaseSensitive));
+		TestTrue(TEXT("Index hash matches the imported PNG"), !ExpectedHash.IsEmpty() && Record.SourceHash == ExpectedHash);
+		TestTrue(TEXT("Imported dimensions survive reload and NullRHI"), Record.Size == FIntPoint(8, 8));
+	}
+
 	const TSubclassOf<UUserWidget> WidgetClass(Reloaded->GeneratedClass.Get());
 
 	if (!TestNotNull(TEXT("Editor world"), World))
