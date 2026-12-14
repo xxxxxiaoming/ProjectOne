@@ -528,3 +528,9 @@ Schema v1 用 UserWidget 节点引用已保存的项目 Widget Blueprint 生成�
 ## 已关联蓝图的布局回写
 
 `AutoBlueprintEditor/Private/Writeback/` 负责关联源布局、观察编辑器保存和写入 JSON。文件生成入口在编译成功后、包保存前设置编辑器元数据。监听器在保存前记录已关联蓝图的脏状态，收到对应包的成功通知后，在编辑器下一次 Tick 询问用户。确认时读取当前源文档，由 `LayoutTemplate` 和 `WidgetAppearance` 按当前模板重建 `root` 和 `resources`，保留包名与设计尺寸。贴图按首次使用顺序分配 `texture_1` 等别名，按已保存的项目 Texture2D 的 `object_path` 去重。候选文档通过校验后，`LayoutFidelity` 复用生成器在内存中构建临时控件树，逐项核对控件和 Slot 可编辑的非临时属性。文本比较显示字符串，协议不保存本地化键。无法还原的属性会阻止替换，例如手动指定了不同于贴图尺寸的 Brush Image Size。通过检查并复核源文件后才替换 JSON。字段范围及 P7 验收步骤见 [布局回写方案](LayoutWriteback-Design.md) 和 [布局回写验证](LayoutWriteback-Validation.md)。
+
+## 从未关联的 Widget Blueprint 导出
+
+Editor 模块通过 ToolMenus 注册内容浏览器的单选菜单，关闭时解除委托和菜单。导出对话框从生成类默认对象读取自定义设计尺寸，必要时接收手工输入。`LayoutExport` 组装 Schema v1 文档头，复用 `WritebackFile::BuildCandidate` 导出当前模板树并验证还原结果。新文件调用生成入口的 `ValidateLayoutJson` 检查包名、冲突和依赖。已有文件的回写允许目标资产存在，仍需核对绑定和文件内容。
+
+Win64 在目标目录中写完临时文件后用不覆盖已有目标的 `MoveFileW` 创建新文件。源蓝图保持未关联，后续可显式执行 `BindLayout`。跨包关联额外记录 `AutoBlueprint.LayoutTarget`，保留原有 `LayoutOwner` 身份检查。旧绑定没有此字段时继续用源蓝图自己的包名校验。

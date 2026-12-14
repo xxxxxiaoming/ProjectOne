@@ -3,6 +3,8 @@
 #include "AutoBlueprintLibrary.h"
 #include "AutoBlueprintLog.h"
 #include "Writeback/LayoutSaveListener.h"
+#include "Writeback/LayoutExportMenu.h"
+#include "ToolMenus.h"
 #include "AutoBlueprintLuaTypes.h"
 #include "HAL/IConsoleManager.h"
 
@@ -84,6 +86,8 @@ public:
 	{
 		FModuleManager::LoadModuleChecked<IModuleInterface>(TEXT("UMGEditor"));
 		LayoutSaves.Start();
+		UToolMenus::RegisterStartupCallback(FSimpleMulticastDelegate::FDelegate::CreateRaw(this, &FAutoBlueprintEditorModule::RegisterMenus));
+
 		BindCommand = MakeUnique<FAutoConsoleCommand>(TEXT("AutoBlueprint.BindLayout"),
 			TEXT("Associate an existing Widget Blueprint package with its layout JSON."),
 			FConsoleCommandWithArgsDelegate::CreateRaw(&LayoutSaves, &AutoBlueprint::FLayoutSaveListener::BindExisting));
@@ -113,6 +117,8 @@ public:
 	virtual void ShutdownModule() override
 	{
 		// Remove all delegates into this module. No task VM survives its command invocation.
+		UToolMenus::UnRegisterStartupCallback(this);
+		UToolMenus::UnregisterOwner(this);
 		BindCommand.Reset();
 		LayoutSaves.Stop();
 		ErrorCommand.Reset();
@@ -131,6 +137,11 @@ public:
 private:
 	AutoBlueprint::FLayoutSaveListener LayoutSaves;
 	TUniquePtr<FAutoConsoleCommand> BindCommand;
+
+	void RegisterMenus()
+	{
+		AutoBlueprint::RegisterLayoutExportMenu(this);
+	}
 
 	void RunScript(const TArray<FString>& Args)
 	{
@@ -192,7 +203,8 @@ private:
 			UE_LOG(LogAutoBlueprint, Error, TEXT("INVALID_ARGUMENTS: AutoBlueprint.Help takes no arguments."));
 			return;
 		}
-		UE_LOG(LogAutoBlueprint, Log, TEXT("AutoBlueprint.BindLayout <widget_package_path> - choose the JSON for an existing blueprint."));
+		UE_LOG(LogAutoBlueprint, Log, TEXT("AutoBlueprint.BindLayout <widget_package_path> [export_target_package] - choose the JSON for an existing blueprint."));
+		UE_LOG(LogAutoBlueprint, Log, TEXT("Export layout JSON: right-click one unbound Widget Blueprint in the Content Browser."));
 		UE_LOG(LogAutoBlueprint, Log, TEXT("AutoBlueprint.Run <relative_script.lua> [arguments...] - root: Plugins/AutoBlueprint/Scripts/Lua"));
 		UE_LOG(LogAutoBlueprint, Log, TEXT("AutoBlueprint.Run examples/hello.lua - no asset writes; quote arguments containing spaces."));
 		UE_LOG(LogAutoBlueprint, Log, TEXT("Run arguments: double quotes wrap whole arguments; empty quotes preserve an empty argument. Whitespace inside quotes becomes one space; inside quotes, \\\" and \\\\ escape quotes and backslashes. Other commands retain their existing argument rules."));

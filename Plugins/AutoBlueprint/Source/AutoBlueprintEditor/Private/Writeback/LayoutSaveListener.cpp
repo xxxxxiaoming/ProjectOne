@@ -134,17 +134,19 @@ namespace AutoBlueprint
 		FString Code;
 		FString Error;
 
-		if (Args.Num() != 1 || !CheckEditorContext(Code, Error) || FApp::IsUnattended() || GIsRunningUnattendedScript || !FSlateApplication::IsInitialized())
+		if ((Args.Num() != 1 && Args.Num() != 2) || !CheckEditorContext(Code, Error) || FApp::IsUnattended() || GIsRunningUnattendedScript || !FSlateApplication::IsInitialized())
 		{
-			UE_LOG(LogAutoBlueprint, Error, TEXT("Use AutoBlueprint.BindLayout /Game/UI/.../WBP_Name in the editor. %s"), *Error);
+			UE_LOG(LogAutoBlueprint, Error, TEXT("Use AutoBlueprint.BindLayout /Game/UI/.../WBP_Name [export_target_package] in the editor. %s"), *Error);
 			return;
 		}
 
 		const FString& Package = Args[0];
+		const FString Target = Args.Num() == 2 ? Args[1] : Package;
 
-		if (!Package.StartsWith(TEXT("/Game/UI/")) || !FPackageName::IsValidLongPackageName(Package))
+		if (!Package.StartsWith(TEXT("/Game/")) || !FPackageName::IsValidLongPackageName(Package)
+			|| !Target.StartsWith(TEXT("/Game/UI/"), ESearchCase::CaseSensitive) || !FPackageName::IsValidLongPackageName(Target))
 		{
-			UE_LOG(LogAutoBlueprint, Error, TEXT("Expected the blueprint package path below /Game/UI/."));
+			UE_LOG(LogAutoBlueprint, Error, TEXT("Expected a project Widget Blueprint and a target below /Game/UI/."));
 			return;
 		}
 
@@ -172,13 +174,25 @@ namespace AutoBlueprint
 		FString Candidate;
 
 		if (!FPaths::MakePathRelativeTo(Relative, *FPaths::GetProjectFilePath()) || !Blueprint.IsValid()
-			|| !PrepareLayoutWriteback(*Blueprint.Get(), Relative, Candidate, Error))
+			|| !PrepareLayoutWriteback(*Blueprint.Get(), Relative, Candidate, Error, Target))
 		{
 			FMessageDialog::Open(EAppMsgType::Ok, FText::FromString(TEXT("关联失败。") + Error));
 			return;
 		}
 
-		BindLayoutSource(*Blueprint.Get(), Relative);
+		if (Target != Package)
+		{
+			const FString Prompt = FString::Printf(TEXT("将 %s 关联到 %s？\n保存源蓝图时可覆盖该布局，重新生成的目标仍为 %s。"),
+				*Package, *Relative, *Target);
+
+			if (FMessageDialog::Open(EAppMsgType::YesNo, EAppReturnType::No, FText::FromString(Prompt)) != EAppReturnType::Yes
+				|| !Blueprint.IsValid())
+			{
+				return;
+			}
+		}
+
+		BindLayoutSource(*Blueprint.Get(), Relative, Target);
 		Blueprint->MarkPackageDirty();
 		UE_LOG(LogAutoBlueprint, Log, TEXT("Bound %s to %s. Save the Blueprint to persist this association."), *Path, *Relative);
 	}

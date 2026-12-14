@@ -12,6 +12,7 @@
 #include "UObject/Package.h"
 #include "WidgetBlueprint.h"
 #include "Writeback/LayoutTemplate.h"
+#include "Writeback/LayoutExport.h"
 #include "Writeback/LayoutFidelity.h"
 
 #include <filesystem>
@@ -21,6 +22,7 @@ namespace AutoBlueprint
 	namespace WritebackFile
 	{
 		const FName SourceKey(TEXT("AutoBlueprint.LayoutSource"));
+		const FName TargetKey(TEXT("AutoBlueprint.LayoutTarget"));
 		const FName OwnerKey(TEXT("AutoBlueprint.LayoutOwner"));
 
 		std::filesystem::path NativePath(const FString& Path)
@@ -32,6 +34,18 @@ namespace AutoBlueprint
 #endif
 		}
 
+		FString ValidationError(const FAutoBlueprintValidationResult& Result)
+		{
+			if (Result.Diagnostics.IsEmpty())
+			{
+				return TEXT("布局校验失败。");
+			}
+
+			const FAutoBlueprintDiagnostic& D = Result.Diagnostics[0];
+
+			return D.Code + TEXT(" ") + D.WidgetName + TEXT(" ") + D.JsonPath + TEXT(" ") + D.Message;
+		}
+
 		bool Validate(const FString& Json, FString& Error, FLayoutSpec* Exported = nullptr)
 		{
 			TSharedPtr<FJsonObject> Copy;
@@ -41,9 +55,7 @@ namespace AutoBlueprint
 			if (!ParseLayoutDocument(Json, Copy, Result)
 				|| !(Exported ? ValidateWritebackDocument(Copy, Result, *Exported) : ValidateLayoutStructure(Copy, Result)))
 			{
-				const FAutoBlueprintDiagnostic& D = Result.Diagnostics[0];
-
-				Error = D.Code + TEXT(" ") + D.WidgetName + TEXT(" ") + D.JsonPath + TEXT(" ") + D.Message;
+				Error = ValidationError(Result);
 				return false;
 			}
 
@@ -63,7 +75,8 @@ namespace AutoBlueprint
 			return true;
 		}
 
-		bool ProjectDocument(UWidgetBlueprint& Blueprint, const FString& Original, FString& Candidate, FString& Error)
+		bool ProjectDocument(UWidgetBlueprint& Blueprint, const FString& Original, const FString& ExpectedPackage,
+			FString& Candidate, FString& Error)
 		{
 			FAutoBlueprintValidationResult Result;
 			TSharedPtr<FJsonObject> Document;
@@ -74,12 +87,18 @@ namespace AutoBlueprint
 			}
 
 			if (!ParseLayoutDocument(Original, Document, Result)
-				|| Document->GetObjectField(TEXT("asset"))->GetStringField(TEXT("package_path")) != Blueprint.GetOutermost()->GetName())
+				|| Document->GetObjectField(TEXT("asset"))->GetStringField(TEXT("package_path")) != ExpectedPackage)
 			{
-				Error = TEXT("源布局的 asset.package_path 与该蓝图不一致。");
+				Error = TEXT("源布局的 asset.package_path 与预期目标不一致。关联导出的布局时请在 BindLayout 中指定目标包名。");
 				return false;
 			}
 
+			return BuildCandidate(Blueprint, Document.ToSharedRef(), ETarget::Existing, Candidate, Error);
+		}
+
+		bool BuildCandidate(UWidgetBlueprint& Blueprint, const TSharedRef<FJsonObject>& Document,
+			ETarget Target, FString& Candidate, FString& Error)
+		{
 			if (!Blueprint.WidgetTree || !Blueprint.WidgetTree->NamedSlotBindings.IsEmpty())
 			{
 				Error = Blueprint.GetName() + TEXT("：缺少 WidgetTree 或包含无法导出的继承 NamedSlotBindings。");
@@ -94,7 +113,7 @@ namespace AutoBlueprint
 			}
 
 			Candidate.Reset();
-			if (!FJsonSerializer::Serialize(Document.ToSharedRef(), TJsonWriterFactory<>::Create(&Candidate))
+			if (!FJsonSerializer::Serialize(Document, TJsonWriterFactory<>::Create(&Candidate))
 				|| FTCHARToUTF8(*Candidate).Length() > 1024 * 1024)
 			{
 				Error = TEXT("布局无法编码或超过 1 MiB。");
@@ -103,15 +122,48 @@ namespace AutoBlueprint
 
 			FLayoutSpec Exported;
 
-			return Validate(Candidate, Error, &Exported) && VerifyLayoutFidelity(*Root, Exported, Error);
+			if (Target == ETarget::CreateOnly)
+			{
+				const FAutoBlueprintValidationResult Check = ValidateLayoutJson(Candidate, Exported);
+
+				if (!Check.bValid)
+				{
+					Error = ValidationError(Check);
+					return false;
+				}
+			}
+			else if (!Validate(Candidate, Error, &Exported))
+			{
+				return false;
+			}
+
+			return VerifyLayoutFidelity(*Root, Exported, Error);
+		}
+
+		FString BoundTarget(UWidgetBlueprint& Blueprint)
+		{
+			const FString Target = Blueprint.GetOutermost()->GetMetaData()->GetValue(&Blueprint, TargetKey);
+
+			// Assets bound before independent export implicitly target their own package.
+			return Target.IsEmpty() ? Blueprint.GetOutermost()->GetName() : Target;
 		}
 	}
 
-	void BindLayoutSource(UWidgetBlueprint& Blueprint, const FString& Relative)
+	void BindLayoutSource(UWidgetBlueprint& Blueprint, const FString& Relative, const FString& TargetPackage)
 	{
 		UMetaData* Meta = Blueprint.GetOutermost()->GetMetaData();
 
 		Meta->SetValue(&Blueprint, WritebackFile::SourceKey, *Relative);
+
+		if (TargetPackage.IsEmpty() || TargetPackage == Blueprint.GetOutermost()->GetName())
+		{
+			Meta->RemoveValue(&Blueprint, WritebackFile::TargetKey);
+		}
+		else
+		{
+			Meta->SetValue(&Blueprint, WritebackFile::TargetKey, *TargetPackage);
+		}
+
 		Meta->SetValue(&Blueprint, WritebackFile::OwnerKey, *Blueprint.GetPathName());
 	}
 
@@ -132,12 +184,14 @@ namespace AutoBlueprint
 		return FString();
 	}
 
-	bool PrepareLayoutWriteback(UWidgetBlueprint& Blueprint, const FString& Relative, FString& Candidate, FString& Error)
+	bool PrepareLayoutWriteback(UWidgetBlueprint& Blueprint, const FString& Relative, FString& Candidate, FString& Error,
+		const FString& TargetPackage)
 	{
+		const FString Expected = TargetPackage.IsEmpty() ? Blueprint.GetOutermost()->GetName() : TargetPackage;
 		FString Original;
 
 		return WritebackFile::Read(Relative, Original, Error)
-			&& WritebackFile::ProjectDocument(Blueprint, Original, Candidate, Error);
+			&& WritebackFile::ProjectDocument(Blueprint, Original, Expected, Candidate, Error);
 	}
 
 	bool OverwriteBoundLayout(UWidgetBlueprint& Blueprint, const FString& Relative, FString& Error)
@@ -150,9 +204,11 @@ namespace AutoBlueprint
 			return false;
 		}
 
+		const FString Target = WritebackFile::BoundTarget(Blueprint);
 		FString Original;
 
-		if (!WritebackFile::Read(Relative, Original, Error) || !WritebackFile::ProjectDocument(Blueprint, Original, Candidate, Error))
+		if (!WritebackFile::Read(Relative, Original, Error)
+			|| !WritebackFile::ProjectDocument(Blueprint, Original, Target, Candidate, Error))
 		{
 			return false;
 		}
@@ -195,6 +251,7 @@ namespace AutoBlueprint
 		FString Latest;
 
 		if (Blueprint.GetOutermost()->IsDirty() || !GetBoundLayoutSource(Blueprint).Equals(Relative, ESearchCase::CaseSensitive)
+			|| WritebackFile::BoundTarget(Blueprint) != Target
 			|| !WritebackFile::Read(Relative, Latest, Error) || !Latest.Equals(Original, ESearchCase::CaseSensitive))
 		{
 			Error = TEXT("源布局刚刚发生变更或已不可读，请重新保存并确认。");
