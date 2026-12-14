@@ -25,7 +25,9 @@ valid(fixture)
 items = list(nodes(fixture["root"]))
 assert len(items) == 17
 assert len({n["name"].lower() for n in items}) == 17
-assert {n["type"] for n in items} == {key[4:] for key in schema["$defs"] if key.startswith("node") and key != "node"}
+p5_types = {n["type"] for n in items}
+assert len(p5_types) == 11
+assert all("node" + name in schema["$defs"] for name in p5_types)
 parents = {"CanvasPanel": "Canvas", "Overlay": "Overlay", "HorizontalBox": "HorizontalBox",
            "VerticalBox": "VerticalBox", "Border": "Border", "SizeBox": "SizeBox", "ScaleBox": "ScaleBox", "Button": "Button"}
 for parent in items:
@@ -70,5 +72,5 @@ document["root"]["children"] = [target]
 valid(document)
 count += 1
 registry = (root / "Source/AutoBlueprintEditor/Private/Widgets/WidgetTypeRegistry.cpp").read_text()
-assert len(re.findall(r"&U\w+::StaticClass, true,", registry)) == 11
+assert p5_types <= set(re.findall(r"&U(\w+)::StaticClass, true,", registry))
 print(f"PASS: {count} P5 structural cases, 17-node parent slots, all 11 types enabled (no UE execution)")

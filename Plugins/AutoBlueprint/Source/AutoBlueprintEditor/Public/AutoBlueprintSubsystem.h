@@ -45,6 +45,11 @@ public:
 	/** TODO API: returns NOT_IMPLEMENTED for every request and the batch; never creates or saves assets. */
 	FAutoBlueprintBatchBuildResult GenerateBatch(const FAutoBlueprintBatchRequest& Request);
 
+	bool IsBuildingLayout() const
+	{
+		return bBuildInProgress;
+	}
+
 private:
 	void RecordScriptOperation(const TCHAR* Operation, const FAutoBlueprintBuildResult& Result);
 	void RecordScriptOperation(const TCHAR* Operation, const FAutoBlueprintGenerationResult& Result);

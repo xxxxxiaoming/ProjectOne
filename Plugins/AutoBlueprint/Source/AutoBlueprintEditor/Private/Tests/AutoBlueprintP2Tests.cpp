@@ -56,7 +56,7 @@ bool FAutoBlueprintP2ProtocolTest::RunTest(const FString& Parameters)
 		{ Valid.Replace(TEXT("\"schema_version\":1"), TEXT("\"schema_version\":2")), TEXT("UNSUPPORTED_SCHEMA_VERSION") },
 		{ Valid.Replace(TEXT("\"schema_version\":1"), TEXT("\"schema_version\":1,\"schema_version\":1")), TEXT("DUPLICATE_JSON_FIELD") },
 		{ Valid.Replace(TEXT("\"is_variable\":false"), TEXT("\"is_variable\":\"false\"")), TEXT("INVALID_FIELD_TYPE") },
-		{ Valid.Replace(TEXT("\"CanvasPanel\""), TEXT("\"ListView\"")), TEXT("UNSUPPORTED_WIDGET") },
+		{ Valid.Replace(TEXT("\"CanvasPanel\""), TEXT("\"RichTextBlock\"")), TEXT("UNSUPPORTED_WIDGET") },
 		{ Valid.Replace(TEXT("\"is_variable\":false"), TEXT("\"is_variable\":false,\"typo\":1")), TEXT("UNKNOWN_FIELD") },
 		{ Valid.Replace(TEXT("\"width\":1080"), TEXT("\"width\":0")), TEXT("INVALID_VALUE") },
 		{ P2Json(TEXT("/Game/Outside/WBP_Test")), TEXT("INVALID_PACKAGE_PATH") },

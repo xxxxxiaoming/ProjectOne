@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "asset": {
+    "package_path": "/Game/UI/AutoBlueprintTests/P9/WBP_Confirm"
+  },
+  "design": {
+    "width": 440,
+    "height": 200
+  },
+  "root": {
+    "type": "Button",
+    "name": "BTN_Confirm",
+    "is_variable": true,
+    "children": [
+      {
+        "type": "NamedSlot",
+        "name": "Caption",
+        "is_variable": true,
+        "slot": {
+          "type": "Button"
+        },
+        "children": [
+          {
+            "type": "TextBlock",
+            "name": "DefaultCaption",
+            "is_variable": false,
+            "slot": {
+              "type": "NamedSlot"
+            },
+            "properties": {
+              "text": "Confirm"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

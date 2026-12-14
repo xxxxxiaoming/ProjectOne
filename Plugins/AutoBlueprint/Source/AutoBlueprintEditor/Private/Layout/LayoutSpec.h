@@ -1,5 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "UObject/Class.h"
+#include "UObject/StrongObjectPtr.h"
 namespace AutoBlueprint
 {
 	// Validated property values retain their protocol type, without exposing JSON to builders.
@@ -19,6 +21,9 @@ namespace AutoBlueprint
 		FString Type;
 		bool bIsVariable = false;
 		FString JsonPath;
+		FString ClassPath;
+		FString EntryClassPath;
+		TStrongObjectPtr<UClass> ReferencedClass;
 		FString SlotType;
 		FLayoutValue Slot;
 		FLayoutValue Properties;

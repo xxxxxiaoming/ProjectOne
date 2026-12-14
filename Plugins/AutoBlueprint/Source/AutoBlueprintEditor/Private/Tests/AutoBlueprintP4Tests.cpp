@@ -39,6 +39,7 @@
 #include "UObject/StrongObjectPtr.h"
 #include "UObject/UnrealType.h"
 #include "WidgetBlueprint.h"
+#include "Writeback/LayoutWriteback.h"
 
 namespace AutoBlueprintP4Tests
 {
@@ -209,9 +210,10 @@ namespace AutoBlueprintP4Tests
 
 		Test.TestNotNull(TEXT("Image references imported JPEG texture"), Photo);
 		Test.TestNotNull(TEXT("Button references imported PNG texture"), ButtonTexture);
-		Test.TestTrue(TEXT("Image draw mode, dimensions and tint"), Brush.DrawAs == ESlateBrushDrawType::Image
-			&& Brush.ImageSize.X == 8.0f && Brush.ImageSize.Y == 8.0f
-			&& Brush.TintColor.GetSpecifiedColor().Equals(FLinearColor(1.0f, 0.5f, 0.25f, 0.8f)));
+		Test.TestTrue(TEXT("Image draw mode"), Brush.DrawAs == ESlateBrushDrawType::Image);
+		Test.TestEqual(TEXT("Image width"), Brush.ImageSize.X, 8.0f);
+		Test.TestEqual(TEXT("Image height"), Brush.ImageSize.Y, 8.0f);
+		Test.TestTrue(TEXT("Image tint"), Brush.TintColor.GetSpecifiedColor().Equals(FLinearColor(1.0f, 0.5f, 0.25f, 0.8f)));
 		Test.TestEqual(TEXT("Image render opacity"), Image->GetRenderOpacity(), 0.75f);
 		Test.TestTrue(TEXT("Four states reuse the same texture object"), Style.Hovered.GetResourceObject() == ButtonTexture
 			&& Style.Pressed.GetResourceObject() == ButtonTexture && Style.Disabled.GetResourceObject() == ButtonTexture);
@@ -398,6 +400,32 @@ bool FAutoBlueprintP4PersistenceTest::RunTest(const FString& Parameters)
 	TStrongObjectPtr<UUserWidget> Instance(CreateWidget<UUserWidget>(World, WidgetClass));
 
 	TestNotNull(TEXT("Reloaded class instantiates"), Instance.Get());
+	// Exercise the exporter against both saved textures and a four-state button.
+	UImage* Photo = CastChecked<UImage>(Reloaded->WidgetTree->FindWidget(TEXT("IMG_Photo")));
+	UButton* Button = CastChecked<UButton>(Reloaded->WidgetTree->FindWidget(TEXT("BTN_Confirm")));
+	const FSlateBrush OriginalBrush = Photo->GetBrush();
+	FString Candidate;
+
+	Photo->SetBrush(Button->GetStyle().Normal);
+	const bool bPrepared = AutoBlueprint::PrepareLayoutWriteback(*Reloaded.Get(), Fixture.LayoutFile, Candidate, Message);
+
+	Photo->SetBrush(OriginalBrush);
+	if (!TestTrue(TEXT("Export changed texture"), bPrepared))
+	{
+		AddError(Message);
+		return false;
+	}
+
+	TSharedPtr<FJsonObject> Export;
+
+	if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Candidate), Export))
+	{
+		return false;
+	}
+
+	TestTrue(TEXT("Deduplicate current references and remove old import declarations"),
+		Export->GetObjectField(TEXT("resources"))->Values.Num() == 1 && Candidate.Contains(TEXT("T_button.T_button"))
+		&& !Candidate.Contains(TEXT("T_photo")) && !Candidate.Contains(TEXT("source_file")));
 	// Reuse on a saving task must still leave existing texture files untouched.
 	const FString TextureFile = FPackageName::LongPackageNameToFilename(Fixture.Base + TEXT("/T_button"), FPackageName::GetAssetPackageExtension());
 	TArray<uint8> Before;
@@ -485,7 +513,7 @@ bool FAutoBlueprintP4PreflightTest::RunTest(const FString& Parameters)
 		{
 			const TSharedPtr<FJsonObject> Root = Fixture.Input->GetObjectField(TEXT("root"));
 
-			Root->SetStringField(TEXT("type"), TEXT("ListView"));
+			Root->SetStringField(TEXT("type"), TEXT("RichTextBlock"));
 			Root->SetArrayField(TEXT("children"), TArray<TSharedPtr<FJsonValue>>());
 			Expected = TEXT("UNSUPPORTED_WIDGET");
 		}

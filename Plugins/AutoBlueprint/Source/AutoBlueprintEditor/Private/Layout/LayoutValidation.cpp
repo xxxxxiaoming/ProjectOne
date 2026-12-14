@@ -1,6 +1,7 @@
 #include "Layout/LayoutValidation.h"
 
 #include "Widgets/WidgetTypeRegistry.h"
+#include "Widgets/WidgetClassReference.h"
 #include "Dom/JsonObject.h"
 #include "Engine/Texture2D.h"
 #include "Engine/Font.h"
@@ -300,6 +301,16 @@ namespace
 			return N;
 		}
 
+		if (Type->Children == EChildPolicy::NamedSlots)
+		{
+			N.ClassPath = O->GetStringField(TEXT("class_path"));
+		}
+
+		if (Type->Children == EChildPolicy::DataDriven)
+		{
+			N.EntryClassPath = O->GetStringField(TEXT("entry_class_path"));
+		}
+
 		const FObject* Slot = nullptr;
 
 		if (O->TryGetObjectField(TEXT("slot"), Slot))
@@ -378,6 +389,14 @@ namespace
 			}
 		}
 
+		const TSharedPtr<FLayoutValue>* ActiveIndex = N.Properties.Fields.Find(TEXT("active_index"));
+
+		if (ActiveIndex && (*ActiveIndex)->Number >= N.Children.Num())
+		{
+			AddLayoutValidationError(R, TEXT("INVALID_VALUE"), Path + TEXT(".properties.active_index"),
+				TEXT("The active page index must refer to an existing child (zero-based)."), N.Name.ToString());
+		}
+
 		return N;
 	}
 }
@@ -412,23 +431,12 @@ bool ReadLayoutFile(const FString& RelativePath, FString& OutJson, FAutoBlueprin
 	return true;
 }
 
-/*
- * Validate several important things in this function:
- * 1. if there are duplicated keys in a single JSON object
- * 2. if this layout.json can generate a new package(means there is no package with same name)
- * 3. validate 'resources' (if needed) for this layout (two resources with same package path? nonexisted object path? unreadable image?)
- * 4. parse nodes of this layout.json
- * 5. validate if this layout.json obeys the rules in layout.schema.json
- */
-FAutoBlueprintValidationResult ValidateLayoutJson(const FString& Json, FLayoutSpec& OutLayout)
+bool ParseLayoutDocument(const FString& Json, TSharedPtr<FJsonObject>& Document, FAutoBlueprintValidationResult& R)
 {
-	FAutoBlueprintValidationResult R;
-
-	OutLayout = FLayoutSpec();
 	if (Json.Len() > MaxJsonChars || !SafeJson(Json))
 	{
 		AddLayoutValidationError(R, TEXT("LAYOUT_LIMIT"), TEXT("$"), TEXT("JSON exceeds size or nesting limits."));
-		return R;
+		return false;
 	}
 
 	// Reject duplicate JSON keys rather than silently accepting the last value.
@@ -453,7 +461,7 @@ FAutoBlueprintValidationResult ValidateLayoutJson(const FString& Json, FLayoutSp
 			if (JsonObjectKeys.Last().Contains(Key))
 			{
 				AddLayoutValidationError(R, TEXT("DUPLICATE_JSON_FIELD"), TEXT("$"), TEXT("Duplicate JSON member: ") + Key);
-				return R;
+				return false;
 			}
 
 			JsonObjectKeys.Last().Add(Key);
@@ -471,16 +479,87 @@ FAutoBlueprintValidationResult ValidateLayoutJson(const FString& Json, FLayoutSp
 		}
 	}
 
-	FObject Document;
 	const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Json);
 
 	if (!FJsonSerializer::Deserialize(Reader, Document) || !Document.IsValid())
 	{
 		AddLayoutValidationError(R, TEXT("INVALID_JSON"), TEXT("$"), Reader->GetErrorMessage());
-		return R;
+		return false;
 	}
 
-	if (!ValidateLayoutStructure(Document, R))
+	return true;
+}
+
+bool ValidateWritebackDocument(const TSharedPtr<FJsonObject>& Document, FAutoBlueprintValidationResult& Result, FLayoutSpec& Exported)
+{
+	// Validate if this layout.json(Document) obeys the rules in layout.schema.json
+	if (!ValidateLayoutStructure(Document, Result))
+	{
+		return false;
+	}
+
+	TSet<FString> Aliases;
+	const FObject* Resources = nullptr;
+
+	if (Document->TryGetObjectField(TEXT("resources"), Resources))
+	{
+		for (const auto& Entry : (*Resources)->Values)
+		{
+			Aliases.Add(Entry.Key);
+
+			FLayoutResource Resource;
+
+			Resource.Alias = Entry.Key;
+			if (!Entry.Value->AsObject()->TryGetStringField(TEXT("object_path"), Resource.ObjectPath)
+				|| Resource.ObjectPath.IsEmpty())
+			{
+				AddLayoutValidationError(Result, TEXT("INVALID_OBJECT_PATH"), TEXT("$.resources.") + Entry.Key,
+					TEXT("Export requires existing texture assets."));
+				return false;
+			}
+
+			Exported.Resources.Add(MoveTemp(Resource));
+		}
+	}
+
+	int32 Count = 0;
+	TSet<FName> Names;
+
+	FLayoutNode Root = ParseNode(Document->GetObjectField(TEXT("root")), nullptr, TEXT("$.root"), 1, Count, Names, Aliases, Result);
+
+	if (Result.Diagnostics.IsEmpty())
+	{
+		Exported.Root = MoveTemp(Root);
+		Exported.PackagePath = Document->GetObjectField(TEXT("asset"))->GetStringField(TEXT("package_path"));
+		ValidateWidgetClassReferences(Exported, Result);
+	}
+
+	return Result.Diagnostics.IsEmpty();
+}
+
+bool IsWritableLayoutPath(const FString& Relative)
+{
+	FString Full;
+
+	return Relative.EndsWith(TEXT(".json"), ESearchCase::CaseSensitive)
+		&& ProjectFile(Relative, TEXT("UIBlueprintLayouts"), Full);
+}
+
+/*
+ * Validate several important things in this function:
+ * 1. if there are duplicated keys in a single JSON object
+ * 2. if this layout.json can generate a new package(means there is no package with same name)
+ * 3. validate 'resources' (if needed) for this layout (two resources with same package path? nonexisted object path? unreadable image?)
+ * 4. parse nodes of this layout.json
+ * 5. validate if this layout.json obeys the rules in layout.schema.json
+ */
+FAutoBlueprintValidationResult ValidateLayoutJson(const FString& Json, FLayoutSpec& OutLayout)
+{
+	FAutoBlueprintValidationResult R;
+	FObject Document;
+
+	OutLayout = FLayoutSpec();
+	if (!ParseLayoutDocument(Json, Document, R) || !ValidateLayoutStructure(Document, R))
 	{
 		return R;
 	}
@@ -558,6 +637,11 @@ FAutoBlueprintValidationResult ValidateLayoutJson(const FString& Json, FLayoutSp
 	TSet<FName> Names;
 
 	Layout.Root = ParseNode(Document->GetObjectField(TEXT("root")), nullptr, TEXT("$.root"), 1, Count, Names, Aliases, R);
+	if (R.Diagnostics.IsEmpty())
+	{
+		ValidateWidgetClassReferences(Layout, R);
+	}
+
 	R.bValid = R.Diagnostics.IsEmpty();
 
 	if (R.bValid)

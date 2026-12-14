@@ -18,6 +18,7 @@ namespace AutoBlueprint
 		Leaf,
 		Single,
 		Panel,
+		NamedSlots,
 		DataDriven
 	};
 
@@ -31,6 +32,7 @@ namespace AutoBlueprint
 		bool (*ValidateBuild)(const FLayoutNode&, TArray<FAutoBlueprintDiagnostic>&) = nullptr;
 		void (*ApplyProperties)(UWidget&, const FLayoutNode&, const FResolvedResources&) = nullptr;
 		bool (*ApplyChildSlot)(UPanelSlot&, const FLayoutValue&) = nullptr;
+		void (*AfterChildren)(UWidget&, const FLayoutNode&) = nullptr;
 	};
 
 	const FWidgetTypeDescriptor* FindWidgetType(const FString& Name);

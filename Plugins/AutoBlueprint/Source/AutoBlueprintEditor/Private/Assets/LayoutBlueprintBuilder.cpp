@@ -14,6 +14,7 @@
 #include "UObject/Package.h"
 #include "UObject/StrongObjectPtr.h"
 #include "WidgetBlueprint.h"
+#include "Writeback/LayoutWriteback.h"
 #include "Widgets/WidgetTreeBuilder.h"
 
 namespace AutoBlueprint
@@ -30,7 +31,7 @@ namespace AutoBlueprint
 		}
 	}
 
-	FAutoBlueprintGenerationResult GenerateLayoutBlueprint(const FString& Json, const FAutoBlueprintBuildOptions& Options, bool bAllowResources)
+	FAutoBlueprintGenerationResult GenerateLayoutBlueprint(const FString& Json, const FAutoBlueprintBuildOptions& Options, bool bAllowResources, const FString& SourcePath)
 	{
 		FLayoutSpec Layout;
 		FAutoBlueprintValidationResult Validation = ValidateLayoutJson(Json, Layout);
@@ -106,6 +107,11 @@ namespace AutoBlueprint
 		{
 			return Task;
 		}
+		if (IsWritableLayoutPath(SourcePath))
+		{
+			BindLayoutSource(*Blueprint.Get(), SourcePath);
+		}
+
 		if (Options.bSave)
 		{
 			// A Widget package must never be saved pointing at a new texture that failed to save.
@@ -131,9 +137,9 @@ namespace AutoBlueprint
 		return Task;
 	}
 
-	FAutoBlueprintBuildResult BuildLayoutBlueprint(const FString& Json, const FAutoBlueprintBuildOptions& Options)
+	FAutoBlueprintBuildResult BuildLayoutBlueprint(const FString& Json, const FAutoBlueprintBuildOptions& Options, const FString& SourcePath)
 	{
-		FAutoBlueprintGenerationResult Task = GenerateLayoutBlueprint(Json, Options, false);
+		FAutoBlueprintGenerationResult Task = GenerateLayoutBlueprint(Json, Options, false, SourcePath);
 
 		Task.Widget.Diagnostics.Append(MoveTemp(Task.Diagnostics));
 		return MoveTemp(Task.Widget);

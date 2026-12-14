@@ -13,6 +13,20 @@
 #include "Components/TextBlock.h"
 #include "Components/Spacer.h"
 
+#include "Components/ScrollBox.h"
+#include "Components/WrapBox.h"
+#include "Components/GridPanel.h"
+#include "Components/UniformGridPanel.h"
+#include "Components/StackBox.h"
+#include "Components/WidgetSwitcher.h"
+#include "Components/SafeZone.h"
+#include "Components/NamedSlot.h"
+#include "Components/ListView.h"
+#include "Components/TileView.h"
+#include "Components/TreeView.h"
+#include "Components/DynamicEntryBox.h"
+#include "Blueprint/UserWidget.h"
+
 namespace AutoBlueprint
 {
 	const FWidgetTypeDescriptor* FindWidgetType(const FString& Name)
@@ -30,6 +44,19 @@ namespace AutoBlueprint
 			{ TEXT("Image"), TEXT(""), EChildPolicy::Leaf, &UImage::StaticClass, true, nullptr, &ApplyImageProperties, nullptr },
 			{ TEXT("TextBlock"), TEXT(""), EChildPolicy::Leaf, &UTextBlock::StaticClass, true, nullptr, &ApplyBasicTextProperties, nullptr },
 			{ TEXT("Spacer"), TEXT(""), EChildPolicy::Leaf, &USpacer::StaticClass, true, nullptr, &ApplySpacerProperties, nullptr },
+			{ TEXT("ScrollBox"), TEXT("ScrollBox"), EChildPolicy::Panel, &UScrollBox::StaticClass, true, nullptr, &ApplyScrollBoxProperties, &ApplyScrollBoxChildSlot },
+			{ TEXT("WrapBox"), TEXT("WrapBox"), EChildPolicy::Panel, &UWrapBox::StaticClass, true, nullptr, &ApplyWrapBoxProperties, &ApplyWrapBoxChildSlot },
+			{ TEXT("GridPanel"), TEXT("Grid"), EChildPolicy::Panel, &UGridPanel::StaticClass, true, nullptr, nullptr, &ApplyGridChildSlot },
+			{ TEXT("UniformGridPanel"), TEXT("UniformGrid"), EChildPolicy::Panel, &UUniformGridPanel::StaticClass, true, nullptr, &ApplyUniformGridPanelProperties, &ApplyUniformGridChildSlot },
+			{ TEXT("StackBox"), TEXT("StackBox"), EChildPolicy::Panel, &UStackBox::StaticClass, true, nullptr, &ApplyStackBoxProperties, &ApplyStackBoxChildSlot },
+			{ TEXT("WidgetSwitcher"), TEXT("WidgetSwitcher"), EChildPolicy::Panel, &UWidgetSwitcher::StaticClass, true, nullptr, nullptr, &ApplyWidgetSwitcherChildSlot, &ApplySwitcherPage },
+			{ TEXT("SafeZone"), TEXT("SafeZone"), EChildPolicy::Single, &USafeZone::StaticClass, true, nullptr, &ApplySafeZoneProperties, &ApplySafeZoneChildSlot },
+			{ TEXT("NamedSlot"), TEXT("NamedSlot"), EChildPolicy::Single, &UNamedSlot::StaticClass, true, nullptr, &ApplyNamedSlotProperties, &ApplyNamedSlotChildSlot },
+			{ TEXT("UserWidget"), TEXT("UserWidget"), EChildPolicy::NamedSlots, &UUserWidget::StaticClass, true, nullptr, nullptr, nullptr, &FinalizeNamedSlotBindings },
+			{ TEXT("ListView"), TEXT(""), EChildPolicy::DataDriven, &UListView::StaticClass, true },
+			{ TEXT("TileView"), TEXT(""), EChildPolicy::DataDriven, &UTileView::StaticClass, true },
+			{ TEXT("TreeView"), TEXT(""), EChildPolicy::DataDriven, &UTreeView::StaticClass, true },
+			{ TEXT("DynamicEntryBox"), TEXT(""), EChildPolicy::DataDriven, &UDynamicEntryBox::StaticClass, true },
 		};
 
 		for (const FWidgetTypeDescriptor& Type : Types)

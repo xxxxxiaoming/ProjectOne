@@ -29,4 +29,20 @@ namespace AutoBlueprint
 	bool ApplyBorderChildSlot(UPanelSlot& Slot, const FLayoutValue& Values);
 	bool ApplySizeBoxChildSlot(UPanelSlot& Slot, const FLayoutValue& Values);
 	bool ApplyScaleBoxChildSlot(UPanelSlot& Slot, const FLayoutValue& Values);
+	void ApplyScrollBoxProperties(UWidget& Widget, const FLayoutNode& Node, const FResolvedResources& Resources);
+	bool ApplyScrollBoxChildSlot(UPanelSlot& Slot, const FLayoutValue& Values);
+	void ApplyWrapBoxProperties(UWidget& Widget, const FLayoutNode& Node, const FResolvedResources& Resources);
+	bool ApplyWrapBoxChildSlot(UPanelSlot& Slot, const FLayoutValue& Values);
+	bool ApplyGridChildSlot(UPanelSlot& Slot, const FLayoutValue& Values);
+	void ApplyUniformGridPanelProperties(UWidget& Widget, const FLayoutNode& Node, const FResolvedResources& Resources);
+	bool ApplyUniformGridChildSlot(UPanelSlot& Slot, const FLayoutValue& Values);
+	void ApplyStackBoxProperties(UWidget& Widget, const FLayoutNode& Node, const FResolvedResources& Resources);
+	bool ApplyStackBoxChildSlot(UPanelSlot& Slot, const FLayoutValue& Values);
+	bool ApplyWidgetSwitcherChildSlot(UPanelSlot& Slot, const FLayoutValue& Values);
+	void ApplySafeZoneProperties(UWidget& Widget, const FLayoutNode& Node, const FResolvedResources& Resources);
+	bool ApplySafeZoneChildSlot(UPanelSlot& Slot, const FLayoutValue& Values);
+	void ApplySwitcherPage(UWidget& Widget, const FLayoutNode& Node);
+	void FinalizeNamedSlotBindings(UWidget& Widget, const FLayoutNode& Node);
+	void ApplyNamedSlotProperties(UWidget& Widget, const FLayoutNode& Node, const FResolvedResources& Resources);
+	bool ApplyNamedSlotChildSlot(UPanelSlot& Slot, const FLayoutValue& Values);
 }
