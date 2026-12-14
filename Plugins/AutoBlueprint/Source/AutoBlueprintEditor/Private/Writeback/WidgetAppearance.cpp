@@ -177,6 +177,7 @@ namespace AutoBlueprint::LayoutTemplate
 		return true;
 	}
 
+	// layout-irrelevant properties
 	bool WriteWidgetPropertiesToJson(FJsonObject& Node, FJsonObject& Props, UWidget& Widget,
 		FTextureReferences& Textures, FString& Error)
 	{

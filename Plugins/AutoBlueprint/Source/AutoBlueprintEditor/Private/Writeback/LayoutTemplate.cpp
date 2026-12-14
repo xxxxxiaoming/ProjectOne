@@ -163,7 +163,7 @@ namespace AutoBlueprint::LayoutTemplate
 	{
 		Props.SetStringField(TEXT("orientation"), Value == Orient_Horizontal ? TEXT("Horizontal") : TEXT("Vertical"));
 	}
-
+	// layout-relevant properties
 	void LayoutProperties(FJsonObject& Props, UWidget& Widget)
 	{
 		Props.SetStringField(TEXT("visibility"), StaticEnum<ESlateVisibility>()->GetNameStringByValue(static_cast<int64>(Widget.GetVisibility())));
