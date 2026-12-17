@@ -13,7 +13,7 @@ namespace AutoBlueprint::AssetIndex
 	FTextureRecord DescribeTexture(const UTexture2D& Texture);
 	bool WaitForRegistry();
 	bool ScanTextures(const FScope& Scope, FRecords& Found, TArray<FString>& Unreadable);
-	bool IsMissing(const FString& ObjectPath);
+	bool IsStaleIndexEntry(const FString& ObjectPath);
 
 	class FTextureListener
 	{

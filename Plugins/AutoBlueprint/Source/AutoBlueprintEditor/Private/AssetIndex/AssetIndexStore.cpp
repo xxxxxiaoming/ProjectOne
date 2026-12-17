@@ -342,13 +342,15 @@ namespace AutoBlueprint::AssetIndex
 
 		return true;
 	}
-
+	
+	//@Updated: contains the complete index after merging the newly saved texture records into the existing index.
 	EWriteResult WriteIndex(const FString& File, const FSnapshot& Original, const FRecords& Updated, FString& Error)
 	{
 		IFileManager& Files = IFileManager::Get();
 
 		if (!Original.Matches(File))
 		{
+			// content of target JSON file has been changed, can not overwrite directly.
 			return EWriteResult::Changed;
 		}
 
@@ -364,7 +366,7 @@ namespace AutoBlueprint::AssetIndex
 		}
 
 		const FString Directory = FPaths::GetPath(File);
-		const FString Temp = Directory / (FGuid::NewGuid().ToString() + TEXT(".tmp"));
+		const FString Temp = Directory / (FGuid::NewGuid().ToString() + TEXT(".tmp")); // create a .tmp file under the same directory.
 		const FString Json = Encode(Updated);
 		const FTCHARToUTF8 Utf8(*Json);
 		TArray<uint8> Bytes;
@@ -424,12 +426,14 @@ namespace AutoBlueprint::AssetIndex
 		return EWriteResult::Failed;
 	}
 
+	//@File: path of AssetIndex.json
 	bool MergeSaved(const FString& File, const FRecords& Saved, FString& Error)
 	{
 		for (int32 Attempt = 0; Attempt < 3; ++Attempt)
 		{
 			FSnapshot Original;
 
+			// Get asset indices already in AssetIndex.json
 			if (!ReadIndex(File, Original, Error))
 			{
 				return false;
@@ -437,6 +441,7 @@ namespace AutoBlueprint::AssetIndex
 
 			FRecords Updated = Original.Records;
 
+			// Merge new asset indices.
 			for (const auto& Pair : Saved)
 			{
 				FTextureRecord Item = Pair.Value;
