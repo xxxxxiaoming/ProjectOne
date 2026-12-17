@@ -3,6 +3,8 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "AssetIndex/AssetIndexActions.h"
+#include "AssetIndex/WidgetIndex.h"
+#include "Dom/JsonObject.h"
 #include "AssetIndex/AutoBlueprintIndexSettings.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformFileManager.h"
@@ -36,6 +38,22 @@ bool FAutoBlueprintIndexScopeTest::RunTest(const FString& Parameters)
 
 		TestFalse(TEXT("Generated automation fixture excluded"), Scope.Contains(Path));
 	}
+
+	AutoBlueprint::AssetIndex::FScope Modified = Scope;
+
+	Modified.Include.Add(TEXT("/Game/UI/Sub/"));
+	TestFalse(TEXT("Redundant entry does not expand effective scope"), Modified.Expands(Scope));
+
+	Modified.Exclude.Reset();
+	TestTrue(TEXT("Removing an exclusion restores a subtree"), Modified.Expands(Scope));
+	TestFalse(TEXT("A pure reduction is not an expansion"), Scope.Expands(Modified));
+
+	Modified.Include = { TEXT("/Game/Other/") };
+	TestTrue(TEXT("A replacement can shrink and expand simultaneously"), Modified.Expands(Scope));
+
+	const FString Fixture = TEXT("/Game/UI/AutoBlueprintTests/WBP_User_") + Id + TEXT("_Copy");
+
+	TestFalse(TEXT("Temporary layout export excluded"), Scope.Contains(Fixture + TEXT(".") + FPaths::GetCleanFilename(Fixture)));
 
 	Scope.Include = { TEXT("/Engine/UI/") };
 	TestFalse(TEXT("Project only"), Scope.Normalize());
@@ -73,7 +91,7 @@ bool FAutoBlueprintIndexStoreTest::RunTest(const FString& Parameters)
 
 	TestTrue(TEXT("Preview without creating directory"), ReadIndex(File, Empty, Error) && !Files.DirectoryExists(*Directory));
 
-	FTextureRecord& Item = Saved.Add(B);
+	FIndexRecord& Item = Saved.Add(B);
 
 	Item.SourceFile = TEXT("Content/UI/Textures/按钮.png");
 	Item.SourceHash = TEXT("aabbccddeeff00112233445566778899");
@@ -137,6 +155,39 @@ bool FAutoBlueprintIndexStoreTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Read-only preserved original"), Both.Matches(File));
 	}
 #endif
+
+	const FString Widget = TEXT("/Game/UI/Components/WBP_Key.WBP_Key");
+	FRecords Widgets;
+	FIndexRecord& Entry = Widgets.Add(Widget);
+	const auto Fields = MakeShared<FJsonObject>();
+	const auto Caption = MakeShared<FJsonObject>();
+	FSnapshot Mixed;
+
+	Caption->SetStringField(TEXT("type"), TEXT("FText"));
+	Caption->SetStringField(TEXT("declaring_class"), Widget + TEXT("_C"));
+	Fields->SetObjectField(TEXT("CaptionText"), Caption);
+
+	Entry.bReusable = true;
+	Entry.WidgetProperties = MakeShared<FJsonObject>();
+	Entry.WidgetProperties->SetStringField(TEXT("class_path"), Widget + TEXT("_C"));
+	Entry.WidgetProperties->SetStringField(TEXT("preview_file"), PreviewPath(Widget));
+	Entry.WidgetProperties->SetArrayField(TEXT("tags"), { MakeShared<FJsonValueString>(TEXT("Confirm")) });
+	Entry.WidgetProperties->SetObjectField(TEXT("exposed_properties"), Fields);
+
+	if (!TestTrue(TEXT("Round-trip mixed assets"), MergeSaved(File, Widgets, Error) && ReadIndex(File, Mixed, Error)
+		&& Mixed.Records.Num() == 3 && Mixed.Records.Contains(Widget) && Mixed.Records.FindChecked(Widget).bReusable))
+	{
+		AddError(Error);
+		return false;
+	}
+
+	TestTrue(TEXT("Nested properties stable"), MergeSaved(File, Widgets, Error) && Mixed.Matches(File));
+	Entry.WidgetProperties->SetStringField(TEXT("preview_file"), TEXT("Other.png"));
+	TestFalse(TEXT("Preview must belong to asset"), ValidWidgetProperties(Widget, Entry));
+	Entry.WidgetProperties->RemoveField(TEXT("preview_file"));
+	Entry.bReusable = false;
+	Review.Build(Mixed.Records, Widgets);
+	TestTrue(TEXT("Unmark shown in preview"), Review.Changed.Num() == 1 && Review.Changed[0].Contains(TEXT("is_reusable")));
 
 	for (const TCHAR* Invalid : { TEXT("{"), TEXT("{\"version\":2,\"assets\":{}}"),
 		TEXT("{\"version\":1,\"assets\":{},\"assets\":{}}"),

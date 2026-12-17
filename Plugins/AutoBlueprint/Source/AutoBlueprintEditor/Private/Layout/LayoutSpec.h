@@ -40,6 +40,8 @@ namespace AutoBlueprint
 	{
 		int32 SchemaVersion = 1;
 		FString PackagePath;
+		TOptional<FString> Description;
+		TOptional<TArray<FString>> Tags;
 		FVector2D DesignSize = FVector2D::ZeroVector;
 		TArray<FLayoutResource> Resources;
 		FLayoutNode Root;

@@ -3,8 +3,6 @@
 #include "AssetIndex/AutoBlueprintIndexSettings.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "AssetRegistry/IAssetRegistry.h"
-#include "AutoBlueprintLog.h"
-#include "AutoBlueprintText.h"
 #include "EditorFramework/AssetImportData.h"
 #include "Engine/Texture2D.h"
 #include "Misc/PackageName.h"
@@ -14,7 +12,7 @@
 
 namespace AutoBlueprint::AssetIndex
 {
-	static void ReadImport(const FAssetImportInfo& Import, const FString& Package, FTextureRecord& Record)
+	static void ReadImport(const FAssetImportInfo& Import, const FString& Package, FIndexRecord& Record)
 	{
 		// A single source_file cannot describe multi-file imports.
 		if (Import.SourceFiles.Num() != 1)
@@ -45,9 +43,9 @@ namespace AutoBlueprint::AssetIndex
 		Record.bKnownImport = !Record.SourceFile.IsEmpty() || !Record.SourceHash.IsEmpty();
 	}
 
-	FTextureRecord DescribeTexture(const UTexture2D& Texture)
+	FIndexRecord DescribeTexture(const UTexture2D& Texture)
 	{
-		FTextureRecord Record;
+		FIndexRecord Record;
 
 		Record.Size = Texture.GetImportedSize();
 
@@ -64,7 +62,7 @@ namespace AutoBlueprint::AssetIndex
 		return Record;
 	}
 
-	static bool ReadDiskTexture(const FAssetData& Asset, FTextureRecord& Record)
+	static bool ReadDiskTexture(const FAssetData& Asset, FIndexRecord& Record)
 	{
 		const FString Package = Asset.PackageName.ToString();
 		FString Dimensions;
@@ -144,7 +142,7 @@ namespace AutoBlueprint::AssetIndex
 				continue;
 			}
 
-			FTextureRecord Record;
+			FIndexRecord Record;
 
 			if (ReadDiskTexture(Asset, Record))
 			{
@@ -174,91 +172,5 @@ namespace AutoBlueprint::AssetIndex
 		const FAssetData Asset = Registry().GetAssetByObjectPath(FSoftObjectPath(ObjectPath), true);
 
 		return Asset.IsValid() && Asset.IsRedirector();
-	}
-
-	void FTextureListener::Start()
-	{
-		UPackage::PackageSavedWithContextEvent.AddRaw(this, &FTextureListener::AfterSave);
-	}
-
-	void FTextureListener::Stop()
-	{
-		UPackage::PackageSavedWithContextEvent.RemoveAll(this);
-		FTSTicker::RemoveTicker(TickHandle);
-		TickHandle.Reset();
-		Flush();
-	}
-
-	void FTextureListener::AfterSave(const FString& Filename, UPackage* Package, FObjectPostSaveContext Context)
-	{
-		if (!IsInGameThread() || !Package || !Context.SaveSucceeded() || !Context.IsUpdatingLoadedPath()
-			|| Context.IsCooking() || Context.IsProceduralSave() || (Context.GetSaveFlags() & (SAVE_FromAutosave | SAVE_KeepDirty))
-			|| !Package->GetName().StartsWith(TEXT("/Game/")))
-		{
-			return;
-		}
-
-		const UTexture2D* Texture = Cast<UTexture2D>(Package->FindAssetInPackage());
-
-		if (!Texture || Texture->GetClass() != UTexture2D::StaticClass() || !Texture->IsAsset())
-		{
-			return;
-		}
-
-		// Copy values now. A later tick may see a different, unsaved editor state.
-		Pending.Add(Texture->GetPathName(), DescribeTexture(*Texture));
-
-		if (!TickHandle.IsValid())
-		{
-			TickHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateRaw(this, &FTextureListener::Tick));
-		}
-	}
-
-	bool FTextureListener::Tick(float)
-	{
-		if (GIsSavingPackage || IsGarbageCollecting())
-		{
-			// keep this callback, call it next tick.
-			return true;
-		}
-
-		TickHandle.Reset();
-		Flush();
-		
-		// delete this callback.
-		return false;
-	}
-
-	void FTextureListener::Flush()
-	{
-		if (Pending.IsEmpty())
-		{
-			return;
-		}
-
-		FScope Scope;
-		FRecords Batch = MoveTemp(Pending);
-		FString Error;
-
-		if (!ReadScope(Scope))
-		{
-			UE_LOG(LogAutoBlueprint, Warning, TEXT("%s"), Ui(TEXT("Textures saved. Invalid index settings in Config/DefaultGame.ini."),
-				TEXT("贴图已保存。Config/DefaultGame.ini 中的索引设置无效。")));
-			return;
-		}
-
-		for (auto It = Batch.CreateIterator(); It; ++It)
-		{
-			if (!Scope.Contains(It.Key()))
-			{
-				It.RemoveCurrent();
-			}
-		}
-
-		if (!Batch.IsEmpty() && !MergeSaved(IndexFilename(), Batch, Error))
-		{
-			UE_LOG(LogAutoBlueprint, Warning, TEXT("%s %s %s"), Ui(TEXT("Textures saved. Index update failed."),
-				TEXT("贴图已保存，索引更新失败。")), *IndexFilename(), *Error);
-		}
 	}
 }

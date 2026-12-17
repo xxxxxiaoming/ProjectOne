@@ -1,7 +1,7 @@
 #include "Modules/ModuleManager.h"
 
 #include "AssetIndex/AssetIndexActions.h"
-#include "AssetIndex/TextureIndex.h"
+#include "AssetIndex/AssetIndexListener.h"
 #include "AutoBlueprintText.h"
 #include "AutoBlueprintLibrary.h"
 #include "AutoBlueprintLog.h"
@@ -89,10 +89,10 @@ public:
 	{
 		FModuleManager::LoadModuleChecked<IModuleInterface>(TEXT("UMGEditor"));
 		LayoutSaves.Start();
-		TextureSaves.Start();
+		IndexSaves.Start();
 
 		RebuildCommand = MakeUnique<FAutoConsoleCommand>(TEXT("AutoBlueprint.RebuildAssetIndex"),
-			TEXT("Preview changes to the shared texture index."),
+			TEXT("Preview changes to the shared asset index."),
 			FConsoleCommandDelegate::CreateStatic(&AutoBlueprint::AssetIndex::Rebuild));
 		CleanCommand = MakeUnique<FAutoConsoleCommand>(TEXT("AutoBlueprint.CleanAssetIndex"),
 			TEXT("Review stale index entries and remove selected entries."),
@@ -135,7 +135,7 @@ public:
 		UToolMenus::UnRegisterStartupCallback(this);
 		UToolMenus::UnregisterOwner(this);
 		FInternationalization::Get().OnCultureChanged().RemoveAll(this);
-		TextureSaves.Stop();
+		IndexSaves.Stop();
 		RebuildCommand.Reset();
 		CleanCommand.Reset();
 		BindCommand.Reset();
@@ -154,7 +154,7 @@ public:
 	}
 
 private:
-	AutoBlueprint::AssetIndex::FTextureListener TextureSaves;
+	AutoBlueprint::AssetIndex::FAssetIndexListener IndexSaves;
 	TUniquePtr<FAutoConsoleCommand> RebuildCommand;
 	TUniquePtr<FAutoConsoleCommand> CleanCommand;
 	AutoBlueprint::FLayoutSaveListener LayoutSaves;
@@ -170,7 +170,7 @@ private:
 			}
 		};
 
-		SetDescription(TEXT("AutoBlueprint.RebuildAssetIndex"), TEXT("Preview changes to the shared texture index."), TEXT("预览并重建共享贴图索引。"));
+		SetDescription(TEXT("AutoBlueprint.RebuildAssetIndex"), TEXT("Preview changes to the shared asset index."), TEXT("预览并重建共享资源索引。"));
 		SetDescription(TEXT("AutoBlueprint.CleanAssetIndex"), TEXT("Review stale index entries and remove selected entries."), TEXT("核对并移除勾选的失效索引记录。"));
 		SetDescription(TEXT("AutoBlueprint.BindLayout"), TEXT("Associate an existing Widget Blueprint with a layout JSON."), TEXT("为现有控件蓝图关联布局 JSON。"));
 	}

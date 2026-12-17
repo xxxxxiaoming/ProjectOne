@@ -1,11 +1,13 @@
 #include "AssetIndex/AssetIndexStore.h"
 
+#include "AssetIndex/WidgetIndex.h"
 #include "AutoBlueprintText.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/PackageName.h"
 #include "Misc/Paths.h"
 #include "Misc/ScopeExit.h"
+#include "Policies/CondensedJsonPrintPolicy.h"
 #include "Serialization/JsonSerializer.h"
 #include "Writeback/LayoutExport.h"
 
@@ -20,8 +22,13 @@ namespace AutoBlueprint::AssetIndex
 		return FPaths::ConvertRelativePathToFull(FPaths::ProjectDir(), TEXT("UIBlueprintResources/AssetIndex.json"));
 	}
 
-	void FTextureRecord::MergeMissing(const FTextureRecord& Previous)
+	void FIndexRecord::MergeMissing(const FIndexRecord& Previous)
 	{
+		if (WidgetProperties || Previous.WidgetProperties)
+		{
+			return;
+		}
+
 		if (Size.X <= 0 || Size.Y <= 0)
 		{
 			Size = Previous.Size;
@@ -38,8 +45,30 @@ namespace AutoBlueprint::AssetIndex
 		}
 	}
 
-	FString FTextureRecord::ChangesFrom(const FTextureRecord& Previous) const
+	static FString PropertyText(const TSharedPtr<FJsonObject>& Properties, const FString& Key)
 	{
+		FString Json;
+
+		if (Properties && Properties->HasField(Key))
+		{
+			// Wrap scalar and compound fields alike so the preview distinguishes empty strings from missing values.
+			const TArray<TSharedPtr<FJsonValue>> Values = { Properties->Values.FindChecked(Key) };
+
+			FJsonSerializer::Serialize(Values, TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Json));
+			Json = Json.Mid(1, Json.Len() - 2);
+		}
+
+		return Json;
+	}
+
+	FString FIndexRecord::ChangesFrom(const FIndexRecord& Previous) const
+	{
+		// Unchanged records in a merged snapshot share their immutable properties.
+		if (WidgetProperties && WidgetProperties == Previous.WidgetProperties && bReusable == Previous.bReusable)
+		{
+			return FString();
+		}
+
 		FString Changes;
 
 		auto Compare = [&Changes](const TCHAR* Field, const FString& Before, const FString& After)
@@ -50,6 +79,21 @@ namespace AutoBlueprint::AssetIndex
 					Before.IsEmpty() ? TEXT("—") : *Before, After.IsEmpty() ? TEXT("—") : *After);
 			}
 		};
+
+		if (WidgetProperties || Previous.WidgetProperties)
+		{
+			Compare(TEXT("type"), Previous.WidgetProperties ? TEXT("WidgetBlueprint") : TEXT("Texture2D"),
+				WidgetProperties ? TEXT("WidgetBlueprint") : TEXT("Texture2D"));
+			Compare(TEXT("is_reusable"), Previous.bReusable ? TEXT("true") : TEXT("false"), bReusable ? TEXT("true") : TEXT("false"));
+
+			for (const TCHAR* Key : { TEXT("class_path"), TEXT("description"), TEXT("tags"), TEXT("design_size"),
+				TEXT("named_slots"), TEXT("exposed_properties"), TEXT("preview_file") })
+			{
+				Compare(Key, PropertyText(Previous.WidgetProperties, Key), PropertyText(WidgetProperties, Key));
+			}
+
+			return Changes;
+		}
 
 		Compare(TEXT("source_file"), Previous.SourceFile, SourceFile);
 		Compare(TEXT("source_hash (MD5)"), Previous.SourceHash, SourceHash);
@@ -64,7 +108,7 @@ namespace AutoBlueprint::AssetIndex
 		return FPackageName::ObjectPathToObjectName(Path);
 	}
 
-	static bool ReadProperties(const FJsonObject& Object, FTextureRecord& Record)
+	static bool ReadProperties(const FJsonObject& Object, FIndexRecord& Record)
 	{
 		int32 Count = 0;
 
@@ -144,35 +188,45 @@ namespace AutoBlueprint::AssetIndex
 	{
 		const auto Reader = TJsonReaderFactory<>::Create(Json);
 		TArray<TSet<FString>> Keys;
+		TArray<bool> Objects;
+		bool bReadingPropertiesByName = false;
 		EJsonNotation Token;
 
 		while (Reader->ReadNext(Token))
 		{
-			if (Token == EJsonNotation::ArrayStart || Token == EJsonNotation::Error)
+			if (Token == EJsonNotation::Error)
 			{
 				return false;
 			}
 
-			if (Token == EJsonNotation::ObjectEnd)
+			if (Token == EJsonNotation::ObjectEnd || Token == EJsonNotation::ArrayEnd)
 			{
 				if (Keys.IsEmpty())
 				{
 					return false;
 				}
 
+				Objects.Pop();
 				Keys.Pop();
 				continue;
 			}
 
-			if (!Keys.IsEmpty())
+			if (!Keys.IsEmpty() && Objects.Last())
 			{
 				const FString& Key = Reader->GetIdentifier();
 				bool bDuplicate = false;
 
 				// FString maps ignore case, but JSON field names and the offline reader do not.
-				if (Keys.Num() != 2 && !Key.Equals(Key.ToLower(), ESearchCase::CaseSensitive))
+				const bool bFreeKey = Keys.Num() == 2 || (Keys.Num() == 5 && bReadingPropertiesByName);
+
+				if (!bFreeKey && !Key.Equals(Key.ToLower(), ESearchCase::CaseSensitive))
 				{
 					return false;
+				}
+
+				if (Keys.Num() == 4)
+				{
+					bReadingPropertiesByName = Key == TEXT("exposed_properties");
 				}
 
 				Keys.Last().Add(Key, &bDuplicate);
@@ -182,11 +236,12 @@ namespace AutoBlueprint::AssetIndex
 				}
 			}
 
-			if (Token == EJsonNotation::ObjectStart)
+			if (Token == EJsonNotation::ObjectStart || Token == EJsonNotation::ArrayStart)
 			{
+				Objects.Add(Token == EJsonNotation::ObjectStart);
 				Keys.AddDefaulted();
 
-				if (Keys.Num() > 4)
+				if (Keys.Num() > 6)
 				{
 					return false;
 				}
@@ -227,13 +282,35 @@ namespace AutoBlueprint::AssetIndex
 
 			const auto& Item = Pair.Value->AsObject();
 
-			if (Item->Values.Num() != 4 || !Item->HasTypedField<EJson::String>(TEXT("name"))
+			if (!Item->HasTypedField<EJson::String>(TEXT("name"))
 				|| !Item->HasTypedField<EJson::String>(TEXT("object_path")) || !Item->HasTypedField<EJson::String>(TEXT("type"))
 				|| !Item->HasTypedField<EJson::Object>(TEXT("properties")) || !Pair.Key.Contains(TEXT("."))
 				|| !Item->GetStringField(TEXT("object_path")).Equals(Pair.Key, ESearchCase::CaseSensitive)
-				|| !Item->GetStringField(TEXT("name")).Equals(AssetName(Pair.Key), ESearchCase::CaseSensitive)
-				|| !Item->GetStringField(TEXT("type")).Equals(TEXT("Texture2D"), ESearchCase::CaseSensitive)
-				|| !ReadProperties(*Item->GetObjectField(TEXT("properties")), Records.Add(Pair.Key)))
+				|| !Item->GetStringField(TEXT("name")).Equals(AssetName(Pair.Key), ESearchCase::CaseSensitive))
+			{
+				return false;
+			}
+
+			const FString Type = Item->GetStringField(TEXT("type"));
+			FIndexRecord& Record = Records.Add(Pair.Key);
+
+			if (Type.Equals(TEXT("WidgetBlueprint"), ESearchCase::CaseSensitive))
+			{
+				if (Item->Values.Num() != 5 || !Item->HasTypedField<EJson::Boolean>(TEXT("is_reusable")))
+				{
+					return false;
+				}
+
+				Record.bReusable = Item->GetBoolField(TEXT("is_reusable"));
+				Record.WidgetProperties = Item->GetObjectField(TEXT("properties"));
+
+				if (!ValidWidgetProperties(Pair.Key, Record))
+				{
+					return false;
+				}
+			}
+			else if (!Type.Equals(TEXT("Texture2D"), ESearchCase::CaseSensitive) || Item->Values.Num() != 4
+				|| !ReadProperties(*Item->GetObjectField(TEXT("properties")), Record))
 			{
 				return false;
 			}
@@ -251,11 +328,9 @@ namespace AutoBlueprint::AssetIndex
 
 		for (const auto& Pair : Before)
 		{
-			const FTextureRecord* Current = After.Find(Pair.Key);
+			const FIndexRecord* Current = After.Find(Pair.Key);
 
-			if (!Current || Current->Size != Pair.Value.Size
-				|| !Current->SourceFile.Equals(Pair.Value.SourceFile, ESearchCase::CaseSensitive)
-				|| Current->SourceHash != Pair.Value.SourceHash)
+			if (!Current || !Current->ChangesFrom(Pair.Value).IsEmpty())
 			{
 				return false;
 			}
@@ -279,11 +354,23 @@ namespace AutoBlueprint::AssetIndex
 
 		for (const FString& Path : Paths)
 		{
-			const FTextureRecord& Item = Records.FindChecked(Path);
+			const FIndexRecord& Item = Records.FindChecked(Path);
 
 			Writer->WriteObjectStart(Path);
 			Writer->WriteValue(TEXT("name"), AssetName(Path));
 			Writer->WriteValue(TEXT("object_path"), Path);
+
+			if (Item.WidgetProperties)
+			{
+				const TSharedPtr<FJsonValue> Properties = MakeShared<FJsonValueObject>(Item.WidgetProperties);
+
+				Writer->WriteValue(TEXT("type"), TEXT("WidgetBlueprint"));
+				Writer->WriteValue(TEXT("is_reusable"), Item.bReusable);
+				FJsonSerializer::Serialize(Properties, TEXT("properties"), Writer, false);
+				Writer->WriteObjectEnd();
+				continue;
+			}
+
 			Writer->WriteValue(TEXT("type"), TEXT("Texture2D"));
 			Writer->WriteObjectStart(TEXT("properties"));
 
@@ -342,8 +429,8 @@ namespace AutoBlueprint::AssetIndex
 
 		return true;
 	}
-	
-	//@Updated: contains the complete index after merging the newly saved texture records into the existing index.
+
+	// Updated contains the complete index after a save, rebuild, or explicit cleanup.
 	EWriteResult WriteIndex(const FString& File, const FSnapshot& Original, const FRecords& Updated, FString& Error)
 	{
 		IFileManager& Files = IFileManager::Get();
@@ -444,9 +531,9 @@ namespace AutoBlueprint::AssetIndex
 			// Merge new asset indices.
 			for (const auto& Pair : Saved)
 			{
-				FTextureRecord Item = Pair.Value;
+				FIndexRecord Item = Pair.Value;
 
-				if (const FTextureRecord* Previous = Original.Records.Find(Pair.Key))
+				if (const FIndexRecord* Previous = Original.Records.Find(Pair.Key))
 				{
 					Item.MergeMissing(*Previous);
 				}

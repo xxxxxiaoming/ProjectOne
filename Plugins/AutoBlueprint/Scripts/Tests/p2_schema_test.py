@@ -20,6 +20,17 @@ def check(document, valid):
 for path in (root / 'Examples').glob('*.json'):
     # invalid_slot and duplicate_name are structurally legal; UE semantics must reject them.
     check(json.loads(path.read_text()), True)
+for fields, valid in [
+    ({"description": "确认按钮", "tags": ["UI", "Confirm"]}, True),
+    ({"description": "", "tags": []}, True),
+    ({"description": 123}, False), ({"tags": "UI"}, False),
+    ({"tags": ["ok", False]}, False), ({"is_reusable": True}, False),
+    ({"description": "a" * 4097}, False), ({"tags": ["x"] * 129}, False),
+]:
+    component = copy.deepcopy(base)
+    component["asset"].update(fields)
+    check(component, valid)
+
 fractional = copy.deepcopy(base)
 fractional["root"]["children"][0]["properties"]["font_size"] = 32.25
 check(fractional, True)

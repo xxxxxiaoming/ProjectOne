@@ -2,23 +2,36 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
-#include "AutoBlueprintLibrary.h"
+#include "AssetIndex/ComponentMetadata.h"
+#include "AssetIndex/WidgetIndex.h"
 #include "Assets/CreateOnlyAssetWriter.h"
-#include "Curves/CurveFloat.h"
+#include "AutoBlueprintLibrary.h"
 #include "Blueprint/UserWidget.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/NamedSlot.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBoxSlot.h"
+#include "Curves/CurveFloat.h"
+#include "Dom/JsonObject.h"
 #include "Editor.h"
 #include "Engine/World.h"
+#include "HAL/FileManager.h"
+#include "IImageWrapper.h"
+#include "IImageWrapperModule.h"
 #include "Layout/LayoutValidation.h"
+#include "Misc/App.h"
+#include "Misc/FileHelper.h"
 #include "Misc/Guid.h"
 #include "Misc/PackageName.h"
+#include "Misc/Paths.h"
+#include "Misc/ScopeExit.h"
+#include "Modules/ModuleManager.h"
+#include "Modules/ModuleManager.h"
 #include "PackageTools.h"
 #include "Templates/SubclassOf.h"
 #include "UObject/Package.h"
 #include "UObject/StrongObjectPtr.h"
+#include "UnLuaModule.h"
 #include "WidgetBlueprint.h"
 
 namespace AutoBlueprintP9Tests
@@ -117,6 +130,30 @@ bool FAutoBlueprintP9ReuseTest::RunTest(const FString& Parameters)
 		return false;
 	}
 
+	using namespace AutoBlueprint::AssetIndex;
+
+	UWidgetBlueprint* Button = LoadObject<UWidgetBlueprint>(nullptr, *Component.TargetAssetPath);
+	FComponentMetadata Info;
+	FIndexRecord Entry;
+	TArray<FString> Slots;
+
+	if (!TestTrue(TEXT("Metadata survives reload without opting into reuse"), Button && ReadComponentMetadata(*Button, Info)
+		&& !Info.bReusable && Info.Description.Contains(TEXT("Caption")) && Info.Tags.Num() == 2 && Info.Tags[1] == TEXT("Confirm")))
+	{
+		return false;
+	}
+
+	SetReusable(*Button, true);
+	TestTrue(TEXT("Reusable component has the generated class, design size and external slot"),
+		DescribeWidget(*Button, Entry) && Entry.bReusable && ValidWidgetProperties(Component.TargetAssetPath, Entry)
+		&& Entry.WidgetProperties->HasField(TEXT("design_size"))
+		&& Entry.WidgetProperties->TryGetStringArrayField(TEXT("named_slots"), Slots) && Slots.Contains(TEXT("Caption")));
+
+	SetReusable(*Button, false);
+	TestTrue(TEXT("Unmark retains human metadata"), ReadComponentMetadata(*Button, Info)
+		&& !Info.bReusable && Info.Tags.Num() == 2 && Info.Description.Contains(TEXT("Caption")));
+	Button->GetOutermost()->SetDirtyFlag(false);
+
 	TStrongObjectPtr<UUserWidget> First(CreateWidget<UUserWidget>(World, TSubclassOf<UUserWidget>(FirstBP->GeneratedClass.Get())));
 	TStrongObjectPtr<UUserWidget> Second(CreateWidget<UUserWidget>(World, TSubclassOf<UUserWidget>(SecondBP->GeneratedClass.Get())));
 
@@ -130,6 +167,64 @@ bool FAutoBlueprintP9ReuseTest::RunTest(const FString& Parameters)
 
 	TestTrue(TEXT("Independent instances of the original generated class"), A && B && A != B && A->GetClass() == B->GetClass()
 		&& A->GetClass()->GetPathName() == Component.TargetAssetPath + TEXT("_C"));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAutoBlueprintPreviewTest, "AutoBlueprint.AssetIndex.Preview",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FAutoBlueprintPreviewTest::RunTest(const FString& Parameters)
+{
+	using namespace AutoBlueprint::AssetIndex;
+
+	FAutoBlueprintBuildResult Component;
+
+	if (!AutoBlueprintP9Tests::GenerateFixture(*this, TEXT("p9_confirm"), AutoBlueprintP9Tests::UniqueDirectory(), Component))
+	{
+		return false;
+	}
+
+	UWidgetBlueprint* Button = FindObject<UWidgetBlueprint>(nullptr, *Component.TargetAssetPath);
+
+	if (!TestNotNull(TEXT("Saved button"), Button))
+	{
+		return false;
+	}
+
+	const FString Directory = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir(), TEXT("AutoBlueprint/Tests")) / FGuid::NewGuid().ToString();
+	const FString File = Directory / TEXT("Preview.png");
+	IFileManager& Files = IFileManager::Get();
+	const bool bLuaActive = IUnLuaModule::Get().IsActive();
+
+	ON_SCOPE_EXIT
+	{
+		Files.DeleteDirectory(*Directory, false, true);
+	};
+
+	if (!FApp::CanEverRender() || bLuaActive)
+	{
+		TestFalse(TEXT("Skip rendering without RHI or during game Lua"), RenderPreviewFile(*Button, File));
+		TestFalse(TEXT("No placeholder created"), Files.FileExists(*File));
+		return true;
+	}
+
+	TArray<uint8> Bytes;
+	IImageWrapperModule& Images = FModuleManager::LoadModuleChecked<IImageWrapperModule>(TEXT("ImageWrapper"));
+	const auto Image = Images.CreateImageWrapper(EImageFormat::PNG);
+
+	if (!TestTrue(TEXT("Render Designer PNG"), RenderPreviewFile(*Button, File)
+		&& FFileHelper::LoadFileToArray(Bytes, *File) && Image.IsValid() && Image->SetCompressed(Bytes.GetData(), Bytes.Num())))
+	{
+		return false;
+	}
+
+	TestTrue(TEXT("Uses custom design dimensions"), Image->GetWidth() == 440 && Image->GetHeight() == 200);
+	TestFalse(TEXT("Preview does not dirty the asset"), Button->GetOutermost()->IsDirty());
+	TestTrue(TEXT("Game Lua activation unchanged"), IUnLuaModule::Get().IsActive() == bLuaActive);
+
+	const FDateTime Stamp = Files.GetTimeStamp(*File);
+
+	TestTrue(TEXT("Same pixels keep the original PNG"), RenderPreviewFile(*Button, File) && Files.GetTimeStamp(*File) == Stamp);
 	return true;
 }
 

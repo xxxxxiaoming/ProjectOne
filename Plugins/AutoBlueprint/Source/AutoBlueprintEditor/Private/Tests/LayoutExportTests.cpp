@@ -20,6 +20,7 @@
 #include "UObject/Package.h"
 #include "UObject/StrongObjectPtr.h"
 #include "WidgetBlueprint.h"
+#include "AssetIndex/ComponentMetadata.h"
 #include "Writeback/LayoutExport.h"
 #include "Writeback/LayoutWriteback.h"
 
@@ -95,6 +96,9 @@ bool FAutoBlueprintLayoutExportTest::RunTest(const FString& Parameters)
 	Page->RemoveChild(Progress);
 	TestFalse(TEXT("No file on validation failure"), Files.FileExists(*Full));
 
+	AutoBlueprint::AssetIndex::SetDescription(*Source.Get(), TEXT("Test export"), { TEXT("Confirm"), TEXT("Test") });
+	AutoBlueprint::AssetIndex::SetReusable(*Source.Get(), true);
+
 	Package->SetDirtyFlag(false);
 	if (!AutoBlueprint::ExportNewLayout(*Source.Get(), Relative, Target, Manual, Error))
 	{
@@ -106,6 +110,8 @@ bool FAutoBlueprintLayoutExportTest::RunTest(const FString& Parameters)
 
 	TestTrue(TEXT("Manual dimensions and new target"), FFileHelper::LoadFileToString(Json, *Full)
 		&& AutoBlueprint::ValidateLayoutJson(Json, Layout).bValid && Layout.DesignSize == Manual && Layout.PackagePath == Target);
+	TestTrue(TEXT("Export contains definition metadata only"), Layout.Description.IsSet() && Layout.Description.GetValue() == TEXT("Test export")
+		&& Layout.Tags.IsSet() && Layout.Tags.GetValue().Num() == 2 && !Json.Contains(TEXT("is_reusable")));
 	TestTrue(TEXT("No implicit binding or dirtying"), AutoBlueprint::GetBoundLayoutSource(*Source.Get()).IsEmpty() && !Package->IsDirty());
 	TestNull(TEXT("Export creates no target package"), FindPackage(nullptr, *Target));
 
@@ -152,6 +158,10 @@ bool FAutoBlueprintLayoutExportTest::RunTest(const FString& Parameters)
 	const UTextBlock* CopyLabel = Cast<UTextBlock>(Copy->WidgetTree->FindWidget(TEXT("Title")));
 	const UCanvasPanelSlot* CopySlot = CopyLabel ? Cast<UCanvasPanelSlot>(CopyLabel->Slot) : nullptr;
 
+	AutoBlueprint::AssetIndex::FComponentMetadata Info;
+
+	TestTrue(TEXT("Generated copy receives description and tags"), AutoBlueprint::AssetIndex::ReadComponentMetadata(*Copy, Info)
+		&& Info.Description == TEXT("Test export") && Info.Tags.Num() == 2 && !Info.bReusable);
 	TestTrue(TEXT("Designer size wins"), AutoBlueprint::CustomLayoutSize(*Copy) == Custom);
 	TestTrue(TEXT("Restored child, text, variable and position"), CopyLabel && CopyLabel->bIsVariable
 		&& CopyLabel->GetText().ToString() == TEXT("Manual title") && CopySlot && CopySlot->GetPosition() == FVector2D(34, 56));
@@ -162,10 +172,13 @@ bool FAutoBlueprintLayoutExportTest::RunTest(const FString& Parameters)
 		AutoBlueprint::PrepareLayoutWriteback(*Source.Get(), Relative, Candidate, Error));
 	TestTrue(TEXT("Explicit target matches export"),
 		AutoBlueprint::PrepareLayoutWriteback(*Source.Get(), Relative, Candidate, Error, Target));
+	AutoBlueprint::AssetIndex::SetDescription(*Source.Get(), FString(), {});
 	AutoBlueprint::BindLayoutSource(*Source.Get(), Relative, Target);
 	Package->SetDirtyFlag(false);
 	TestTrue(TEXT("Source writes back to explicit target"), AutoBlueprint::OverwriteBoundLayout(*Source.Get(), Relative, Error));
 	TestTrue(TEXT("Export target preserved"), FFileHelper::LoadFileToString(Json, *Full) && Json.Contains(Target));
+
+	TestTrue(TEXT("Clearing metadata removes both layout fields"), !Json.Contains(TEXT("\"description\"")) && !Json.Contains(TEXT("\"tags\"")));
 
 	const FString Edited = Json.Replace(*Target, *SourcePath, ESearchCase::CaseSensitive);
 

@@ -2,10 +2,16 @@
 
 #include "CoreMinimal.h"
 
+class FJsonObject;
+
 namespace AutoBlueprint::AssetIndex
 {
-	struct FTextureRecord
+	struct FIndexRecord
 	{
+		// Set only for Widget Blueprints. Collected properties are snapshots, never UObject references.
+		TSharedPtr<FJsonObject> WidgetProperties;
+		bool bReusable = false;
+
 		FString SourceFile;
 		FString SourceHash;
 		FIntPoint Size = FIntPoint::ZeroValue;
@@ -13,11 +19,11 @@ namespace AutoBlueprint::AssetIndex
 		// Only used while merging a newly observed import. Never persisted.
 		bool bKnownImport = false;
 
-		void MergeMissing(const FTextureRecord& Previous);
-		FString ChangesFrom(const FTextureRecord& Previous) const;
+		void MergeMissing(const FIndexRecord& Previous);
+		FString ChangesFrom(const FIndexRecord& Previous) const;
 	};
 
-	using FRecords = TMap<FString, FTextureRecord>;
+	using FRecords = TMap<FString, FIndexRecord>;
 
 	struct FSnapshot
 	{

@@ -566,7 +566,23 @@ FAutoBlueprintValidationResult ValidateLayoutJson(const FString& Json, FLayoutSp
 
 	FLayoutSpec Layout;
 
-	Layout.PackagePath = Document->GetObjectField(TEXT("asset"))->GetStringField(TEXT("package_path"));
+	const TSharedPtr<FJsonObject>& Asset = Document->GetObjectField(TEXT("asset"));
+
+	Layout.PackagePath = Asset->GetStringField(TEXT("package_path"));
+
+	if (Asset->HasField(TEXT("description")))
+	{
+		Layout.Description = Asset->GetStringField(TEXT("description"));
+	}
+
+	if (Asset->HasField(TEXT("tags")))
+	{
+		TArray<FString> Tags;
+
+		Asset->TryGetStringArrayField(TEXT("tags"), Tags);
+		Layout.Tags = MoveTemp(Tags);
+	}
+
 	const FObject Design = Document->GetObjectField(TEXT("design"));
 
 	Layout.DesignSize = FVector2D(Design->GetNumberField(TEXT("width")), Design->GetNumberField(TEXT("height")));

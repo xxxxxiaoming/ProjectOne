@@ -1,11 +1,11 @@
 #include "Writeback/LayoutWriteback.h"
 
+#include "AssetIndex/ComponentMetadata.h"
 #include "AutoBlueprintText.h"
-#include "Writeback/LayoutDiagnosticText.h"
 #include "Blueprint/WidgetTree.h"
 #include "HAL/FileManager.h"
-#include "Layout/LayoutValidation.h"
 #include "Layout/LayoutSchemaValidator.h"
+#include "Layout/LayoutValidation.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Misc/ScopeExit.h"
@@ -13,10 +13,10 @@
 #include "UObject/MetaData.h"
 #include "UObject/Package.h"
 #include "WidgetBlueprint.h"
-#include "Writeback/LayoutTemplate.h"
+#include "Writeback/LayoutDiagnosticText.h"
 #include "Writeback/LayoutExport.h"
 #include "Writeback/LayoutFidelity.h"
-
+#include "Writeback/LayoutTemplate.h"
 #include <filesystem>
 
 namespace AutoBlueprint
@@ -109,7 +109,8 @@ namespace AutoBlueprint
 
 			UWidget* Root = Blueprint.WidgetTree->RootWidget.Get();
 
-			if (!LayoutTemplate::ExportTree(*Document, Root, Error))
+			if (!AssetIndex::ExportComponentMetadata(Blueprint, *Document->GetObjectField(TEXT("asset")), Error)
+				|| !LayoutTemplate::ExportTree(*Document, Root, Error))
 			{
 				return false;
 			}
