@@ -17,7 +17,7 @@ public class AutoBlueprintEditor : ModuleRules
 		PrivateDependencyModuleNames.AddRange(new[]
 		{
 			"DeveloperSettings", "ContentBrowser", "ToolMenus", "DesktopPlatform", "Json", "ImageWrapper", "AssetRegistry", "Kismet", "KismetCompiler", "Lua", "Projects",
-			"Slate", "SlateCore", "UMG", "UMGEditor", "UnLua", "UnrealEd"
+			"RenderCore", "RHI", "Slate", "SlateCore", "UMG", "UMGEditor", "UnLua", "UnrealEd"
 		});
 	}
 }

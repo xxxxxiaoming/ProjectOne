@@ -2,17 +2,19 @@
 
 #include "AssetIndex/AutoBlueprintIndexSettings.h"
 #include "AssetIndex/TextureIndex.h"
+#include "AssetIndex/WidgetIndex.h"
 #include "AutoBlueprintEditorContext.h"
 #include "AutoBlueprintLog.h"
 #include "AutoBlueprintText.h"
+#include "Dom/JsonObject.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Misc/App.h"
 #include "Misc/MessageDialog.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SCheckBox.h"
 #include "Widgets/Layout/SScrollBox.h"
-#include "Widgets/SWindow.h"
 #include "Widgets/SBoxPanel.h"
+#include "Widgets/SWindow.h"
 #include "Widgets/Text/STextBlock.h"
 
 namespace AutoBlueprint::AssetIndex
@@ -25,9 +27,9 @@ namespace AutoBlueprint::AssetIndex
 
 		for (const auto& Pair : Found)
 		{
-			FTextureRecord Item = Pair.Value;
+			FIndexRecord Item = Pair.Value;
 
-			if (const FTextureRecord* Prior = Previous.Find(Pair.Key))
+			if (const FIndexRecord* Prior = Previous.Find(Pair.Key))
 			{
 				Item.MergeMissing(*Prior);
 
@@ -53,6 +55,7 @@ namespace AutoBlueprint::AssetIndex
 	struct FReview
 	{
 		bool bClean = false;
+		TArray<FString> MissingPreviews;
 		TArray<FString> Missing;
 		TArray<FString> Outside;
 		TArray<FString> Unreadable;
@@ -123,6 +126,7 @@ namespace AutoBlueprint::AssetIndex
 
 			AddRows(Rows, UiText(TEXT("New"), TEXT("新增")), Preview.Added, false);
 			AddRows(Rows, UiText(TEXT("Updated"), TEXT("更新")), Preview.Changed, false);
+			AddRows(Rows, UiText(TEXT("Missing previews"), TEXT("待补齐预览")), MissingPreviews, false);
 			AddRows(Rows, UiText(TEXT("Missing locally"), TEXT("本机缺失")), Missing, bClean);
 			AddRows(Rows, UiText(TEXT("Outside scope"), TEXT("范围外")), Outside, bClean);
 			AddRows(Rows, UiText(TEXT("Unreadable"), TEXT("无法读取")), Unreadable, false);
@@ -142,8 +146,8 @@ namespace AutoBlueprint::AssetIndex
 					SNew(STextBlock).AutoWrapText(true).Text(bClean
 						? UiText(TEXT("Sync Git and LFS first. Remove only checked entries from the shared index. Assets are kept."),
 							TEXT("请先同步 Git 和 LFS。仅从共享索引移除勾选项，保留实际资产。"))
-						: UiText(TEXT("Add and update saved textures only. Keep all other records."),
-							TEXT("只新增或更新已保存的贴图，保留其余记录。")))
+						: UiText(TEXT("Add and update saved textures and Widget Blueprints. Fill missing previews. Keep all other records."),
+							TEXT("新增或更新已保存的贴图和控件蓝图，补齐缺失预览，保留其余记录。")))
 				]
 				+ SVerticalBox::Slot().FillHeight(1).Padding(12)
 				[
@@ -221,7 +225,8 @@ namespace AutoBlueprint::AssetIndex
 				return;
 			}
 
-			if (!WaitForRegistry() || (!bClean && !ScanTextures(Scope, Found, Review.Unreadable)))
+			if (!WaitForRegistry() || (!bClean && (!ScanTextures(Scope, Found, Review.Unreadable)
+				|| !ScanWidgets(Scope, Found, Review.Unreadable))))
 			{
 				Notify(Ui(TEXT("Asset Registry scan incomplete. Try again later."), TEXT("资产注册表未完成扫描，请稍后重试。")));
 				return;
@@ -254,6 +259,16 @@ namespace AutoBlueprint::AssetIndex
 			if (!bClean)
 			{
 				Review.Preview.Build(Original.Records, Found);
+
+				for (const auto& Pair : Found)
+				{
+					if (Pair.Value.bReusable && !Pair.Value.WidgetProperties->HasField(TEXT("preview_file")))
+					{
+						Review.MissingPreviews.Add(Pair.Key);
+					}
+				}
+
+				Review.MissingPreviews.Sort();
 			}
 
 			if (bClean && Review.Outside.IsEmpty() && Review.Missing.IsEmpty())
@@ -289,6 +304,18 @@ namespace AutoBlueprint::AssetIndex
 					{
 						Review.Preview.Updated.Remove(Path);
 					}
+				}
+			}
+
+			if (!bClean && !Review.MissingPreviews.IsEmpty())
+			{
+				// Render only newly scanned entries after confirmation. Never load a missing teammate's asset.
+				FillMissingPreviews(Review.MissingPreviews, Review.Preview.Updated);
+
+				if (!Scope.IsCurrent() || !Original.Matches(File))
+				{
+					Notify(Ui(TEXT("Inputs changed. Review again."), TEXT("设置或索引已变化，请重新核对。")));
+					continue;
 				}
 			}
 

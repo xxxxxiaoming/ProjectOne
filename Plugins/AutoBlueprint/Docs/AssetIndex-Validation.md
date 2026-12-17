@@ -1,6 +1,6 @@
 # AutoBlueprint 资源索引验证
 
-目标环境为 UE 5.3.2 Win64 Development Editor、UnLua 2.3.6。第一阶段只登记 Texture2D。请在测试工作区操作，先记录现有索引、配置与测试资产的状态。第 5 节是唯一需要更新的验收记录。
+目标环境为 UE 5.3.2 Win64 Development Editor、UnLua 2.3.6。第一阶段登记 Texture2D，第二阶段增加 Widget Blueprint。请在测试工作区操作，先记录现有索引、配置与测试资产的状态。第 5 节是唯一需要更新的验收记录。
 
 ## 1. 编译与自动化
 
@@ -8,6 +8,7 @@
 
 ```sh
 python Plugins/AutoBlueprint/Scripts/Tests/asset_index_test.py
+python Plugins/AutoBlueprint/Scripts/Tests/p2_schema_test.py
 ```
 
 在 UE Output Log 中逐组运行，等待上一组结束再开始下一组。另用 `-NullRHI` 运行 AssetIndex 和 P4.SaveReloadAndLua，核对导入尺寸。交互弹窗和视觉检查使用正常渲染。
@@ -18,6 +19,7 @@ Automation RunTests AutoBlueprint.P4
 Automation RunTests AutoBlueprint.P5.NestedSaveReload
 Automation RunTests AutoBlueprint.P6
 Automation RunTests AutoBlueprint.LayoutWriteback
+Automation RunTests AutoBlueprint.P9
 ```
 
 - `Scope` 检查包含、排除、目录边界、临时资产和 P7/P9 样例。混合测试前后比较 `Config/DefaultGame.ini` 和 `UIBlueprintResources/AssetIndex.json`，后者原先不存在时仍应不存在。
@@ -64,6 +66,41 @@ python Plugins/AutoBlueprint/Scripts/Tools/query_asset_index.py --hash 10ce7ee28
 3. 在 Editor Preferences → Region & Language 切换 English 和简体中文。分别重新打开索引设置、重建、清理，检查说明、按钮、确认及错误信息。检查 Content Browser 的导出菜单和悬停提示、导出表单、同名错误、`BindLayout` 文件选择和跨包确认。修改关联蓝图保存，确认提示和只读失败提示使用当前语言。控件名、路径和诊断码不翻译。操作样例见[布局回写验证](LayoutWriteback-Validation.md)。
 4. 恢复 Auto Reimport 和文件属性。只删除本次创建的测试资产、布局副本和临时文件，按测试前备份恢复配置与索引，保留其他人的改动。正式使用时核对并一同提交共享索引、对应资产和配置。
 
+### 4.1 第二阶段自动化与 P9 组件
+
+重新执行第 1 节。`Scope` 新增范围扩大判定，`StoreAndRebuild` 新增混合索引读写。`AssetIndex.Preview` 在 Saved 临时目录检查 440 × 200 PNG 和相同像素不重写，在 `-NullRHI` 下检查不创建占位图。`P9.ReuseAfterReload` 检查重载后描述、标签、默认标记和 Caption 插槽。`LayoutWriteback.ExportNewLayout` 检查独立导出、重新生成和清空元数据。测试前后比较正式索引、预览目录和设置，均不应因自动化改变。
+
+1. 将 [确认按钮](../Examples/p9_confirm.layout.json)、[收银页](../Examples/p9_cashier.layout.json)、[结算页](../Examples/p9_settlement.layout.json) 复制到 `UIBlueprintLayouts/`。若已生成过 P9，统一替换三个文件中的 P9 包目录及引用，使用新的测试路径。先生成按钮。
+
+```text
+AutoBlueprint.GenerateFromFile UIBlueprintLayouts/p9_confirm.layout.json
+```
+
+2. 等下一帧，检查索引中已有纹理仍在，按钮记录的 `is_reusable` 为 false，描述与两个标签与布局相同。右键单选蓝图，在 AutoBlueprint 菜单中标记为可复用组件并保存。弹窗选「否」，原布局不应改变。运行以下查询。
+
+```sh
+python Plugins/AutoBlueprint/Scripts/Tools/query_asset_index.py --reusable --tag Button --description 确认
+python Plugins/AutoBlueprint/Scripts/Tools/query_asset_index.py --type WidgetBlueprint --not-reusable
+```
+
+3. 在首个结果列表中找到按钮，检查 `object_path` 指向资产、`class_path` 以 `_C` 结尾、尺寸为 440 × 200、`named_slots` 包含 Caption。确认两页都使用返回的同一生成类，再依次生成两个页面，按 [P9 验证](P9-Validation.md) 检查不同标题、实例和点击行为。
+4. 修改描述和标签，每行一个，测试取消及应用。应用后包有未保存标记，索引仍为旧值。保存并拒绝回写，检查仅索引和蓝图更新。再改后保存并同意回写，检查只提示一次，布局同步两个字段。清空后确认旧字段消失。只读布局拒绝回写时已保存资产及索引仍更新。取消可复用标记后保存并重启，描述与标签应保留，复用查询不再返回该项。
+5. 在范围内手建蓝图，设置描述和标签，保存后独立导出，核对没有导出 `is_reusable`。用含该标记或错误类型的布局测试验证拒绝。用测试索引重建，确认能从已保存蓝图恢复信息，未保存的编辑不进入结果。复制、移动、改名后检查实际 Metadata、新旧路径、预览及原绑定的所有者保护，旧索引单独清理。
+6. 在项目原生父类和蓝图父类中分别准备实例可编辑变量。以 `CaptionText` 为例，标记并保存后用 `--reusable --property CaptionText` 查找，核对声明类、类型、分类、Tooltip 和可读的默认值。检查 UE 基础属性、内部控件引用、只读和临时变量被过滤。索引不执行实例赋值。
+
+### 4.2 预览、目录设置与语言切换
+
+| 操作 | 预期 |
+| --- | --- |
+| 正常渲染下首次标记并保存，检查 `preview_file`，然后手动刷新 | 透明背景 PNG 位于 `UIBlueprintResources/Previews/` 对应包目录，内容为 Designer 默认外观。相同像素不改文件时间。不同目录同名组件互不覆盖。 |
+| 修改按钮外观并编译保存，随后仅改描述、标签或外部 Lua | 编译保存更新预览，单独修改说明或脚本不重绘。未保存、编译失败、无渲染能力或不安全的组件保留已有图，不启动游戏 Lua。 |
+| 移走测试 PNG 后重建，先取消再确认 | 预览列出待补图项。取消不写文件，确认后在有渲染能力的编辑器补图。无图也能登记，检查 Output Log 的提示。 |
+| 将白名单移除的目录重新加入，或解除有效排除 | 配置保存后询问。选「稍后处理」或关窗，未重新保存的旧资产暂不补录。选「立即重建」仍显示差异预览，取消不补录，确认后旧资产重新出现。 |
+| 只改顺序、添加已包含的子目录、纯缩小或通过 Git 同步配置 | 不出现扩大提示。若同时移除和新增目录，先确认移除，再询问重建。 |
+| 切换中英文 | 右键菜单、描述编辑、重建询问、回写提示及预览失败反馈随语言变化，用户数据和路径不翻译。 |
+
+完成后清理本次生成的测试蓝图、布局副本及预览，恢复原索引与目录配置。保留原有资产。
+
 ## 5. 检查记录与本地验收
 
 ### 第一阶段 · Texture2D
@@ -77,4 +114,13 @@ python Plugins/AutoBlueprint/Scripts/Tools/query_asset_index.py --hash 10ce7ee28
 | P7 贴图复用 | ✅ | 查询银色键帽得到 786 × 292。新蓝图复用 11 张贴图，Designer 外观通过。重复生成返回 `ASSET_ALREADY_EXISTS`，贴图及蓝图的 SHA-256 一致。 |
 | 编辑器中英文切换 | ✅ | 实查索引设置、重建、清理、导出菜单和悬停提示、导出表单、`BindLayout` 和跨包确认。整树回写及只读提示随当前语言显示，控件名、路径和诊断码保留原值。 |
 
-第二阶段尚未开发。
+### 第二阶段 · Widget Blueprint
+
+| 检查项 | 状态 | 记录 |
+| --- | --- | --- |
+| 离线回归 | 云端通过 | 8 个 Lua 和 5 个 Python 脚本，包括混合索引查询、错误输入和布局 Schema。 |
+| UE 编译及自动化 | 待本地验证 | 第 1 节与 4.1，正常渲染及 `-NullRHI`。 |
+| 登记、属性及 P9 复用 | 待本地验证 | 第 4.1 节，含手工蓝图、生成类路径和槽位。 |
+| Metadata、回写和独立导出 | 待本地验证 | 第 4.1 节，含清空、拒绝、重建与移动。 |
+| 预览图生命周期 | 待本地验证 | 第 4.2 节，含安全跳过、补图及相同像素不改写。 |
+| 收录范围扩大及中英文交互 | 待本地验证 | 第 4.2 节，含立即重建、稍后处理和取消。 |

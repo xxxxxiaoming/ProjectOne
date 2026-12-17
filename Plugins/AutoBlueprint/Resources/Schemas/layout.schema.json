@@ -12,6 +12,18 @@
     "asset": {
       "type": "object",
       "properties": {
+        "description": {
+          "type": "string",
+          "maxLength": 4096
+        },
+        "tags": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "type": "string",
+            "maxLength": 256
+          }
+        },
         "package_path": {
           "type": "string",
           "maxLength": 4096

@@ -1,9 +1,10 @@
 #include "Assets/LayoutBlueprintBuilder.h"
 
-#include "Assets/WidgetBlueprintWriter.h"
+#include "AssetIndex/ComponentMetadata.h"
+#include "AssetRegistry/AssetRegistryModule.h"
 #include "Assets/CreateOnlyAssetWriter.h"
 #include "Assets/ResolvedResources.h"
-#include "AssetRegistry/AssetRegistryModule.h"
+#include "Assets/WidgetBlueprintWriter.h"
 #include "Blueprint/UserWidget.h"
 #include "Blueprint/WidgetBlueprintGeneratedClass.h"
 #include "Engine/Blueprint.h"
@@ -14,8 +15,8 @@
 #include "UObject/Package.h"
 #include "UObject/StrongObjectPtr.h"
 #include "WidgetBlueprint.h"
-#include "Writeback/LayoutWriteback.h"
 #include "Widgets/WidgetTreeBuilder.h"
+#include "Writeback/LayoutWriteback.h"
 
 namespace AutoBlueprint
 {
@@ -107,6 +108,9 @@ namespace AutoBlueprint
 		{
 			return Task;
 		}
+
+		AssetIndex::ApplyLayoutMetadata(*Blueprint.Get(), Layout);
+
 		if (IsWritableLayoutPath(SourcePath))
 		{
 			BindLayoutSource(*Blueprint.Get(), SourcePath);

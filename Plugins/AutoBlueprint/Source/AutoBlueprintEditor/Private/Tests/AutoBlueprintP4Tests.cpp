@@ -398,7 +398,7 @@ bool FAutoBlueprintP4PersistenceTest::RunTest(const FString& Parameters)
 
 	if (TestNotNull(TEXT("Reloaded button texture"), Imported))
 	{
-		const AutoBlueprint::AssetIndex::FTextureRecord Record = AutoBlueprint::AssetIndex::DescribeTexture(*Imported);
+		const AutoBlueprint::AssetIndex::FIndexRecord Record = AutoBlueprint::AssetIndex::DescribeTexture(*Imported);
 		const FString Source = Fixture.SourceDirectory / TEXT("button.png");
 		const FString ExpectedHash = LexToString(FMD5Hash::HashFile(*(FPaths::ProjectDir() / Source)));
 		AutoBlueprint::AssetIndex::FScope Scope;

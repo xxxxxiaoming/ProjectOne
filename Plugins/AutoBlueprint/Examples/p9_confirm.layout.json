@@ -1,6 +1,8 @@
 {
   "schema_version": 1,
   "asset": {
+    "description": "通用确认按钮，可通过 Caption 插槽替换默认内容。",
+    "tags": ["Button", "Confirm"],
     "package_path": "/Game/UI/AutoBlueprintTests/P9/WBP_Confirm"
   },
   "design": {

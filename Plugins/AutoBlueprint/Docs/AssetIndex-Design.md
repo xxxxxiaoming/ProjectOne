@@ -1,6 +1,6 @@
 # AutoBlueprint 资源索引实现方案
 
-适用 UE 5.3.2 Win64 Editor、UnLua 2.3.6。第一阶段已实现，验收进度见[验证记录第 5 节](AssetIndex-Validation.md#5-检查记录与本地验收)。第二阶段待开发。交付顺序和验收场景见[实现计划](AssetIndex-Plan.md)。
+适用 UE 5.3.2 Win64 Editor、UnLua 2.3.6。第一阶段已通过本地验收，第二阶段已实现，等待 UE 本地验证。进度见[验证记录第 5 节](AssetIndex-Validation.md#5-检查记录与本地验收)。交付顺序和验收场景见[实现计划](AssetIndex-Plan.md)。
 
 ## 1. AI 如何复用项目资产
 
@@ -81,7 +81,10 @@ GUI 设计师或上游 Agent 已备好设计稿和 PNG。编写布局的 Agent �
 | 开发者在设置中主动缩小范围 | 应用前按目录列出受影响条数和总数。一次确认后应用配置并移除对应索引记录，无需逐条勾选。取消则保留原配置和索引。 |
 | 通过 Git 收到新配置 | 后续收集遵守新范围。启动、普通保存和重建均不因配置同步自动删记录。需要清理时由开发者显式确认。 |
 | 范围内的资产本机找不到 | 重建中列出并保留。同步分支和 LFS 后，才由用户单独选择清理。 |
-| 扩大范围 | 后续保存可增量登记，用重建补齐此前已保存的资产。 |
+| 开发者主动扩大范围 | 配置保存成功后弹出「立即重建 / 稍后处理」。立即重建进入现有差异预览，仍需确认才写索引。稍后、关窗或取消预览均保留已保存的配置。 |
+| 仅调整顺序、重复包含子目录或通过 Git 同步配置 | 不提示重建。移除排除项时，只有实际恢复收录的目录才触发提示。 |
+
+一次编辑同时缩小和扩大范围时，先确认移除，应用成功后再询问是否补齐新增目录。选择稍后不会撤销已确认的移除。
 
 上述清理只删除索引条目，不删除 UE 资产、源图或人工配置。配置和索引是两个文件。应用部分失败时明确报告哪一步已完成，保留可恢复的数据，重新读取实际状态后再提示处理。
 
@@ -134,7 +137,7 @@ GUI 设计师或上游 Agent 已备好设计稿和 PNG。编写布局的 Agent �
 
 范围内已保存的 Widget Blueprint 均登记基础信息，默认 `is_reusable=false`。只有开发者明确标记后，Agent 才能将其作为自动复用候选。索引使用蓝图资产的 `object_path` 作键，布局的 `UserWidget.class_path` 使用其生成类路径（带 `_C`）。
 
-在 Content Browser 已有的 AutoBlueprint 菜单中保留「导出布局 JSON」，增加「标记为可复用组件」「取消可复用标记」「编辑组件描述」「重新生成预览图」。编辑界面预填现有描述和标签，支持修改、清空、取消。应用后修改 Blueprint 包内的 Metadata，标记包为 Dirty，由用户保存。单独改描述或标签无需重新编译或渲染。
+在 Content Browser 已有的 AutoBlueprint 菜单中保留「导出布局 JSON」，增加「标记为可复用组件」「取消可复用标记」「编辑组件描述」「重新生成预览图」。编辑界面预填现有描述和标签，支持修改、清空、取消。应用后修改 Blueprint 包内的 Metadata，标记包为 Dirty，由用户保存。单独改描述或标签无需重新编译或渲染。描述最多 4096 字符。编辑框内每行一个标签，最多 128 个，每个最多 256 字符。
 
 | Blueprint Metadata | 索引字段 | 来源 |
 | --- | --- | --- |
@@ -173,6 +176,7 @@ GUI 设计师或上游 Agent 已备好设计稿和 PNG。编写布局的 Agent �
 - 采集可用设计尺寸、对外开放的 Named Slot 名称、生成类路径和可编辑实例属性。遍历当前蓝图与项目自定义 Blueprint/C++ 父类，排除 UE 原生基础类、内部控件引用、只读、临时及禁止实例编辑的属性。
 - `exposed_properties` 按属性名组织，记录类型、声明类、分类、可读的默认值和 Tooltip 描述。复杂类型只记录可可靠表达的信息。本次不开放 `instance_properties` 赋值，也不执行属性内容。
 - 优先捕获 Designer 默认状态，使用临时预览实例和离屏渲染导出透明背景 PNG。验证 UE 5.3.2 的预览生命周期与资源释放，避免执行 UnLua 业务初始化。无法安全取得预览时跳过并提示。动态数据缺失时允许只显示默认外观。
+- 预览使用临时 Editor 预览场景，初始化前设置 Designing，不启用 ExecutePreConstruct。优先采用 Designer 自定义尺寸，缺省时用 Slate 期望尺寸，等比缩小到最长边不超过 2048 像素。没有可用尺寸时跳过。项目自定义原生控件、动态列表、脚本绘制、属性绑定、生成类扩展、运行中的游戏 Lua 等无法安全预览的情况只登记信息，在 Output Log 说明跳过。预览不代表运行时数据和交互效果。
 - 首次标记并保存、重新编译成功且保存成功、手动刷新、重建确认时发现缺图，均可生成预览。外部 Lua 修改、空保存、编译或保存失败、仅改描述或标签均不自动刷新。仅依赖贴图发生变化时可手动刷新。
 - 仅对可复用组件生成预览。比较图像内容，未变化不改写。无渲染能力（含 `-NullRHI`）或渲染失败时继续登记，保留已有预览，首次无图可省略 `preview_file`。后续在有渲染能力的 Editor 中补生成。
 
@@ -188,11 +192,12 @@ python Plugins/AutoBlueprint/Scripts/Tools/query_asset_index.py --directory /Gam
 python Plugins/AutoBlueprint/Scripts/Tools/query_asset_index.py --object-path /Game/UI/AutoBlueprintTests/P7Cashier/Textures/T_Cashier_DenomKey.T_Cashier_DenomKey
 ```
 
-第二阶段计划新增以下查询。
+组件查询可叠加条件。`--reusable` 只返回已标记的蓝图，`--not-reusable` 只返回未标记的蓝图。未指定时保留所有匹配项。每个 `--tag` 都须精确匹配，`--description` 按子串忽略大小写，`--property` 精确匹配实例属性名。示例按钮只有 Caption 插槽，没有 CaptionText 实例属性，因此下面的属性查询应返回空数组。
 
 ```bash
 python Plugins/AutoBlueprint/Scripts/Tools/query_asset_index.py --directory /Game/UI/AutoBlueprintTests/P9 --type WidgetBlueprint --reusable
-python Plugins/AutoBlueprint/Scripts/Tools/query_asset_index.py --tag Button --description 确认
+python Plugins/AutoBlueprint/Scripts/Tools/query_asset_index.py --reusable --tag Button --description 确认
+python Plugins/AutoBlueprint/Scripts/Tools/query_asset_index.py --reusable --property CaptionText
 python Plugins/AutoBlueprint/Scripts/Tools/query_asset_index.py --object-path /Game/UI/AutoBlueprintTests/P9/WBP_Confirm.WBP_Confirm
 ```
 

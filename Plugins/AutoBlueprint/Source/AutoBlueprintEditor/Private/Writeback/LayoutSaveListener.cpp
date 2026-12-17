@@ -101,8 +101,8 @@ namespace AutoBlueprint
 			}
 
 			const FString Prompt = FText::Format(UiText(
-				TEXT("{0} saved. Overwrite this layout JSON?\n\n{1}\n\nYes replaces the entire widget tree and texture references (object_path).\nNo keeps the JSON unchanged."),
-				TEXT("{0} 已保存。是否覆盖这份布局 JSON？\n\n{1}\n\n是：用当前蓝图替换整棵控件树和贴图引用（object_path）。\n否：仅保存蓝图。")),
+				TEXT("{0} saved. Overwrite this layout JSON?\n\n{1}\n\nYes replaces the entire widget tree, texture references (object_path), description and tags.\nNo keeps the JSON unchanged."),
+				TEXT("{0} 已保存。是否覆盖这份布局 JSON？\n\n{1}\n\n是：用当前蓝图替换整棵控件树、贴图引用（object_path）、描述和标签。\n否：仅保存蓝图。")),
 				FText::FromString(Blueprint->GetName()), FText::FromString(Item.Relative)).ToString();
 
 			if (FMessageDialog::Open(EAppMsgType::YesNo, EAppReturnType::No, FText::FromString(Prompt)) != EAppReturnType::Yes)

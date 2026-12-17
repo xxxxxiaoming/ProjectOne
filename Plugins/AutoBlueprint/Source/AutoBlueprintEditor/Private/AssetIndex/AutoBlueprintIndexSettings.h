@@ -35,6 +35,7 @@ namespace AutoBlueprint::AssetIndex
 
 		bool Normalize();
 		bool Contains(const FString& ObjectPath) const;
+		bool Expands(const FScope& Previous) const;
 		bool IsCurrent() const;
 	};
 

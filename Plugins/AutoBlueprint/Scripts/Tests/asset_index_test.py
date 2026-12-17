@@ -55,6 +55,45 @@ class QueryTests(unittest.TestCase):
         self.assertEqual(self.invoke("--object-path", all_entries[0]["object_path"]), all_entries[:1])
         self.assertEqual(self.invoke("--source", "Other/按钮.png"), [])
 
+    def widget(self, folder, reusable):
+        path = f"/Game/UI/{folder}/WBP_Key.WBP_Key"
+        props = dict(class_path=path + "_C", description="确认 Button", tags=["Button", "Confirm"])
+        if reusable:
+            props.update(named_slots=["Caption"], design_size=dict(width=64, height=32),
+                         preview_file=f"UIBlueprintResources/Previews/UI/{folder}/WBP_Key.png",
+                         exposed_properties={"Label": dict(type="FText", declaring_class=path + "_C",
+                                                           default_value="OK")})
+        entry = dict(name="WBP_Key", type="WidgetBlueprint", object_path=path,
+                     is_reusable=reusable, properties=props)
+        self.assets[path] = entry
+        return entry
+
+    def test_components(self):
+        first = self.widget("A", True)
+        second = self.widget("B", True)
+        third = self.widget("C", False)
+        self.save()
+        self.assertEqual(self.invoke("--type", "WidgetBlueprint"), [first, second, third])
+        self.assertEqual(self.invoke("--reusable", "--tag", "Button", "--tag", "Confirm",
+                                     "--description", "确认 button", "--property", "Label"), [first, second])
+        self.assertEqual(self.invoke("--not-reusable"), [third])
+        self.assertEqual(self.invoke("--tag", "Button", "--tag", "Unknown"), [])
+        self.assertEqual(self.invoke("--directory", "/Game/UI/B", "--property", "Label"), [second])
+        self.assertEqual(self.invoke("--name", "WBP_Key", "--source", SOURCE), [])
+        self.assertEqual(len(self.invoke("--hash", HASH)), 3)
+
+    def test_invalid_components(self):
+        for key, invalid in (("tags", [1]), ("class_path", "/Game/W.W"), ("description", None),
+                             ("named_slots", {}), ("preview_file", "../Other.png"),
+                             ("design_size", {"width": True, "height": 2}),
+                             ("exposed_properties", {"Label": {"type": "FText"}})):
+            self.widget("A", True)["properties"][key] = invalid
+            self.save()
+            self.invoke("--type", "Texture2D", success=False)
+        self.widget("A", True)["is_reusable"] = "true"
+        self.save()
+        self.invoke(success=False)
+
     def test_standalone_script(self):
         copy = self.file.parent / SCRIPT.name
         copy.write_bytes(SCRIPT.read_bytes())

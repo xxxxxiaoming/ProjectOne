@@ -2,6 +2,7 @@
 
 #include "AssetIndex/AssetIndexActions.h"
 #include "AssetIndex/AssetIndexStore.h"
+#include "AssetIndex/ComponentMenu.h"
 #include "AutoBlueprintText.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/MessageDialog.h"
@@ -50,13 +51,33 @@ namespace AutoBlueprint::AssetIndex
 		return NormalizeList(Include) && !Include.IsEmpty() && NormalizeList(Exclude);
 	}
 
-	static bool IsAutomationTexture(const FString& Path)
+	static bool IsAutomationAsset(const FString& Path)
 	{
 		const FString Root = TEXT("/Game/UI/AutoBlueprintTests/");
 
 		if (!Path.StartsWith(Root))
 		{
 			return false;
+		}
+
+		// Blueprint tests also create assets directly in AutoBlueprintTests, outside Pn_GUID folders.
+		const FString Name = FPackageName::ObjectPathToObjectName(Path);
+
+		if (Name.StartsWith(TEXT("WBP_")))
+		{
+			TArray<FString> Parts;
+
+			Name.ParseIntoArray(Parts, TEXT("_"));
+
+			for (const FString& Part : Parts)
+			{
+				FGuid Token;
+
+				if (FGuid::ParseExact(Part, EGuidFormats::Digits, Token))
+				{
+					return true;
+				}
+			}
 		}
 
 		FString Directory;
@@ -77,7 +98,18 @@ namespace AutoBlueprint::AssetIndex
 			return ObjectPath.StartsWith(Directory);
 		};
 
-		return Include.ContainsByPredicate(Under) && !Exclude.ContainsByPredicate(Under) && !IsAutomationTexture(ObjectPath);
+		return Include.ContainsByPredicate(Under) && !Exclude.ContainsByPredicate(Under) && !IsAutomationAsset(ObjectPath);
+	}
+
+	bool FScope::Expands(const FScope& Previous) const
+	{
+		// A newly covered subtree starts at a new inclusion or a previously excluded directory.
+		const auto NewlyIncluded = [this, &Previous](const FString& Directory)
+		{
+			return Contains(Directory) && !Previous.Contains(Directory);
+		};
+
+		return Include.ContainsByPredicate(NewlyIncluded) || Previous.Exclude.ContainsByPredicate(NewlyIncluded);
 	}
 
 	bool ReadScope(FScope& Scope)
@@ -211,7 +243,17 @@ namespace AutoBlueprint::AssetIndex
 			{
 				if (ApplyScope(Initial, Edited, Error))
 				{
-					Error = Ui(TEXT("Saved to Config/DefaultGame.ini."), TEXT("已保存至 Config/DefaultGame.ini。"));
+					if (Edited.Expands(Initial))
+					{
+						if (OfferRebuild())
+						{
+							Rebuild();
+						}
+					}
+					else
+					{
+						Error = Ui(TEXT("Saved to Config/DefaultGame.ini."), TEXT("已保存至 Config/DefaultGame.ini。"));
+					}
 				}
 
 				ReadScope(Initial);
@@ -232,8 +274,8 @@ namespace AutoBlueprint::AssetIndex
 			[
 				SNew(STextBlock).AutoWrapText(true).Text_Lambda([]
 				{
-					return UiText(TEXT("Texture index · One /Game directory per line. Exclusions take priority. Share Config/DefaultGame.ini via Git."),
-						TEXT("贴图索引 · 每行一个 /Game 目录，排除优先。通过 Git 共享 Config/DefaultGame.ini。"));
+					return UiText(TEXT("Asset index · One /Game directory per line. Exclusions take priority. Share Config/DefaultGame.ini via Git."),
+						TEXT("资源索引 · 每行一个 /Game 目录，排除优先。通过 Git 共享 Config/DefaultGame.ini。"));
 				})
 			]
 			+ SScrollBox::Slot().Padding(12, 4)

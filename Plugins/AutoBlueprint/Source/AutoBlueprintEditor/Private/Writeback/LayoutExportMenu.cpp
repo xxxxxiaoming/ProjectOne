@@ -1,9 +1,10 @@
 #include "Writeback/LayoutExportMenu.h"
 
-#include "AutoBlueprintText.h"
+#include "AssetIndex/ComponentMenu.h"
 #include "AssetRegistry/AssetData.h"
 #include "AutoBlueprintEditorContext.h"
 #include "AutoBlueprintLog.h"
+#include "AutoBlueprintText.h"
 #include "ContentBrowserMenuContexts.h"
 #include "Editor.h"
 #include "Framework/Application/SlateApplication.h"
@@ -169,6 +170,7 @@ namespace AutoBlueprint::ExportMenu
 
 		if (Context && Context->SelectedAssets.Num() == 1)
 		{
+			AssetIndex::AddComponentActions(Section, Context->SelectedAssets[0]);
 			Section.AddMenuEntry(TEXT("AutoBlueprintExportLayout"), FText::FromString(Ui(TEXT("Export Layout JSON…"), TEXT("导出布局 JSON…"))),
 				FText::FromString(Ui(TEXT("Export an unlinked Widget Blueprint to a new layout file."), TEXT("将未关联的 Widget Blueprint 导出为新的布局文件。"))), FSlateIcon(),
 				FUIAction(FExecuteAction::CreateStatic(&OpenDialog, Context->SelectedAssets[0])));

@@ -1,4 +1,4 @@
-"""Read the committed AutoBlueprint texture index without loading UE assets."""
+"""Read the committed AutoBlueprint asset index without loading UE assets."""
 
 import argparse
 import json
@@ -54,13 +54,52 @@ def digest(value):
     return value.lower()
 
 
+def validate_widget(path, entry):
+    props = entry["properties"]
+    allowed = {"class_path", "description", "tags", "named_slots", "design_size",
+               "preview_file", "exposed_properties"}
+    if (type(entry["is_reusable"]) is not bool or not isinstance(props, dict)
+            or not props.keys() <= allowed or props.get("class_path") != path + "_C"
+            or not isinstance(props.get("description", ""), str)):
+        raise ValueError(f"invalid widget properties: {path}")
+    for key in ("tags", "named_slots"):
+        values = props.get(key, [])
+        if not isinstance(values, list) or not all(isinstance(x, str) for x in values):
+            raise ValueError(f"invalid {key}: {path}")
+    if "preview_file" in props:
+        expected = "UIBlueprintResources/Previews/" + path[6:].partition(".")[0] + ".png"
+        if not entry["is_reusable"] or props["preview_file"] != expected:
+            raise ValueError(f"invalid preview: {path}")
+    if "design_size" in props:
+        size = props["design_size"]
+        if (not isinstance(size, dict) or set(size) != {"width", "height"}
+                or not all(type(n) in (int, float) and 0 < n <= 16384 for n in size.values())):
+            raise ValueError(f"invalid design size: {path}")
+    fields = props.get("exposed_properties", {})
+    if not isinstance(fields, dict):
+        raise ValueError(f"invalid exposed properties: {path}")
+    for name, field in fields.items():
+        if (not name or not isinstance(field, dict)
+                or not {"type", "declaring_class"} <= field.keys()
+                or not field.keys() <= {"type", "declaring_class", "category", "tooltip", "default_value"}
+                or not all(isinstance(s, str) for s in field.values())):
+            raise ValueError(f"invalid property {name}: {path}")
+
+
 def validate_entry(path, entry):
     object_path(path)
-    if not isinstance(entry, dict) or set(entry) != {"name", "object_path", "type", "properties"}:
+    keys = {"name", "object_path", "type", "properties"}
+    if isinstance(entry, dict) and entry.get("type") == "WidgetBlueprint":
+        keys.add("is_reusable")
+    if not isinstance(entry, dict) or set(entry) != keys:
         raise ValueError(f"invalid asset fields: {path}")
     if (entry["object_path"] != path or entry["name"] != path.split(".")[1]
-            or entry["type"] != "Texture2D"):
+            or entry["type"] not in ("Texture2D", "WidgetBlueprint")):
         raise ValueError(f"inconsistent or unsupported asset: {path}")
+
+    if entry["type"] == "WidgetBlueprint":
+        validate_widget(path, entry)
+        return
 
     props = entry["properties"]
     if not isinstance(props, dict) or not props.keys() <= FIELDS:
@@ -97,6 +136,11 @@ def query(args):
                 or args.type is not None and entry["type"] != args.type
                 or args.object_path is not None and path != args.object_path
                 or args.directory is not None and not path.startswith(args.directory)
+                or args.reusable is not None and entry.get("is_reusable") is not args.reusable
+                or any(tag not in props.get("tags", []) for tag in args.tag)
+                or args.description is not None and ("description" not in props
+                    or args.description.casefold() not in props["description"].casefold())
+                or args.property is not None and args.property not in props.get("exposed_properties", {})
                 or args.source is not None and props.get("source_file") != args.source
                 or args.hash is not None and props.get("source_hash", "").lower() != args.hash):
             continue
@@ -113,6 +157,12 @@ def main():
     parser.add_argument("--directory", type=directory)
     parser.add_argument("--source", type=relative_path)
     parser.add_argument("--hash", type=digest, help="historical source MD5")
+    reuse = parser.add_mutually_exclusive_group()
+    reuse.add_argument("--reusable", action="store_true", default=None)
+    reuse.add_argument("--not-reusable", action="store_false", dest="reusable")
+    parser.add_argument("--tag", action="append", default=[], help="require each exact tag")
+    parser.add_argument("--description", help="case-insensitive substring")
+    parser.add_argument("--property", help="exact exposed property name")
     args = parser.parse_args()
     try:
         data = json.dumps(query(args), ensure_ascii=False, indent=2, sort_keys=True)
