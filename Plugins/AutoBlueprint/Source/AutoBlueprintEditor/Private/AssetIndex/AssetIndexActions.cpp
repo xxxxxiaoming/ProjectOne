@@ -235,7 +235,7 @@ namespace AutoBlueprint::AssetIndex
 				}
 				else if (!Found.Contains(Pair.Key))
 				{
-					if (IsMissing(Pair.Key))
+					if (IsStaleIndexEntry(Pair.Key))
 					{
 						Review.Unreadable.Remove(Pair.Key);
 						Review.Missing.Add(Pair.Key);
@@ -285,7 +285,7 @@ namespace AutoBlueprint::AssetIndex
 
 				for (const FString& Path : Review.Decision->Selected)
 				{
-					if (!Scope.Contains(Path) || IsMissing(Path))
+					if (!Scope.Contains(Path) || IsStaleIndexEntry(Path))
 					{
 						Review.Preview.Updated.Remove(Path);
 					}

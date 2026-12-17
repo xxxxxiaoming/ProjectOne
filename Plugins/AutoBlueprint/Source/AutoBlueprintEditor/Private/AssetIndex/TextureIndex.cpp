@@ -159,7 +159,7 @@ namespace AutoBlueprint::AssetIndex
 		return true;
 	}
 
-	bool IsMissing(const FString& ObjectPath)
+	bool IsStaleIndexEntry(const FString& ObjectPath)
 	{
 		const FString Package = FPackageName::ObjectPathToPackageName(ObjectPath);
 
@@ -168,7 +168,9 @@ namespace AutoBlueprint::AssetIndex
 			return true;
 		}
 
-		// Unknown packages may still be syncing. Only a confirmed redirector proves a move.
+		// After an asset is moved or renamed, the old package may still exist
+		// but contain a redirector, making the original index entry stale.
+		// Preserve the index entry if the asset type cannot be determined.
 		const FAssetData Asset = Registry().GetAssetByObjectPath(FSoftObjectPath(ObjectPath), true);
 
 		return Asset.IsValid() && Asset.IsRedirector();
@@ -216,11 +218,14 @@ namespace AutoBlueprint::AssetIndex
 	{
 		if (GIsSavingPackage || IsGarbageCollecting())
 		{
+			// keep this callback, call it next tick.
 			return true;
 		}
 
 		TickHandle.Reset();
 		Flush();
+		
+		// delete this callback.
 		return false;
 	}
 
