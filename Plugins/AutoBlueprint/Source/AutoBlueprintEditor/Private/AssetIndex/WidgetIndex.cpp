@@ -176,7 +176,7 @@ namespace AutoBlueprint::AssetIndex
 			FPaths::ConvertRelativePathToFull(FPaths::ProjectDir()));
 	}
 
-	static TSharedRef<FJsonObject> InstanceProperties(UUserWidget& Defaults)
+	static TSharedRef<FJsonObject> CollectExposedProperties(UUserWidget& Defaults)
 	{
 		const auto Fields = MakeShared<FJsonObject>();
 
@@ -293,9 +293,9 @@ namespace AutoBlueprint::AssetIndex
 				Slots.AddUnique(Name.ToString());
 			}
 
-			Slots.Sort();
+			Slots.Sort(); // Keep the index from reporting changes when only the slot enumeration order changes.
 			SetStrings(*Props, TEXT("named_slots"), Slots);
-			Props->SetObjectField(TEXT("exposed_properties"), InstanceProperties(*Defaults));
+			Props->SetObjectField(TEXT("exposed_properties"), CollectExposedProperties(*Defaults));
 
 			const FString Preview = PreviewPath(Blueprint.GetPathName());
 
