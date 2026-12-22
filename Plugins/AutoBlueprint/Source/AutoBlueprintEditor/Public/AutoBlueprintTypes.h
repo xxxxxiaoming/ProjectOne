@@ -127,7 +127,7 @@ struct AUTOBLUEPRINTEDITOR_API FAutoBlueprintBuildResult
 	TArray<FAutoBlueprintDiagnostic> Diagnostics;
 };
 
-/** One declared texture dependency. Reused assets are never saved or modified by this task. */
+/** One declared asset dependency. Reused assets are never saved or modified by this task. */
 USTRUCT(BlueprintType)
 struct AUTOBLUEPRINTEDITOR_API FAutoBlueprintResourceResult
 {
@@ -135,6 +135,9 @@ struct AUTOBLUEPRINTEDITOR_API FAutoBlueprintResourceResult
 
 	UPROPERTY(BlueprintReadOnly, Category = "AutoBlueprint")
 	FString Alias;
+
+	UPROPERTY(BlueprintReadOnly, Category = "AutoBlueprint")
+	FString AssetType;
 
 	UPROPERTY(BlueprintReadOnly, Category = "AutoBlueprint")
 	FString SourceFile;

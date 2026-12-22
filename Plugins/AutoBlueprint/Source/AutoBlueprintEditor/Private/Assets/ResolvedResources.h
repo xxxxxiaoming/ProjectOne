@@ -20,13 +20,14 @@ namespace AutoBlueprint
 
 		bool Resolve(const FLayoutSpec& Layout, FAutoBlueprintGenerationResult& Result, bool bSaveRequested);
 		bool SaveImports(FAutoBlueprintGenerationResult& Result);
+		UObject* GetAsset(const FString& Alias) const;
 		UTexture2D* GetTexture(const FString& Alias) const;
 		UFont* GetFont(const FString& Path) const;
 
 	private:
 		bool LoadFonts(const FLayoutNode& Node, TArray<FAutoBlueprintDiagnostic>& Diagnostics);
 
-		TMap<FString, UTexture2D*> Textures;
+		TMap<FString, UObject*> Assets;
 		TMap<FString, UFont*> Fonts;
 	};
 }

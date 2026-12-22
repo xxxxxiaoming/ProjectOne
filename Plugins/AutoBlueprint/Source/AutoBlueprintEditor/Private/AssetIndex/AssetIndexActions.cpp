@@ -1,6 +1,7 @@
 #include "AssetIndex/AssetIndexActions.h"
 
 #include "AssetIndex/AutoBlueprintIndexSettings.h"
+#include "AssetIndex/ResourceIndex.h"
 #include "AssetIndex/TextureIndex.h"
 #include "AssetIndex/WidgetIndex.h"
 #include "AutoBlueprintEditorContext.h"
@@ -55,6 +56,8 @@ namespace AutoBlueprint::AssetIndex
 	struct FReview
 	{
 		bool bClean = false;
+		bool bUpgrade = false;
+		FTableWrites Tables;
 		TArray<FString> MissingPreviews;
 		TArray<FString> Missing;
 		TArray<FString> Outside;
@@ -124,8 +127,18 @@ namespace AutoBlueprint::AssetIndex
 				FText::AsNumber(Preview.Added.Num()), FText::AsNumber(Preview.Changed.Num()),
 				FText::AsNumber(Missing.Num()), FText::AsNumber(Outside.Num()), FText::AsNumber(Unreadable.Num()));
 
+			if (bUpgrade)
+			{
+				Rows->AddSlot().Padding(4, 8)
+				[
+					SNew(STextBlock).Text(UiText(TEXT("Writing will upgrade this index from v1 to v2."),
+						TEXT("本次写入将把资源索引从 v1 升级到 v2。")))
+				];
+			}
+
 			AddRows(Rows, UiText(TEXT("New"), TEXT("新增")), Preview.Added, false);
 			AddRows(Rows, UiText(TEXT("Updated"), TEXT("更新")), Preview.Changed, false);
+			AddRows(Rows, UiText(TEXT("String table files to create or update"), TEXT("新增或更新的字符串表明细")), Tables.Changes, false);
 			AddRows(Rows, UiText(TEXT("Missing previews"), TEXT("待补齐预览")), MissingPreviews, false);
 			AddRows(Rows, UiText(TEXT("Missing locally"), TEXT("本机缺失")), Missing, bClean);
 			AddRows(Rows, UiText(TEXT("Outside scope"), TEXT("范围外")), Outside, bClean);
@@ -146,8 +159,8 @@ namespace AutoBlueprint::AssetIndex
 					SNew(STextBlock).AutoWrapText(true).Text(bClean
 						? UiText(TEXT("Sync Git and LFS first. Remove only checked entries from the shared index. Assets are kept."),
 							TEXT("请先同步 Git 和 LFS。仅从共享索引移除勾选项，保留实际资产。"))
-						: UiText(TEXT("Add and update saved textures and Widget Blueprints. Fill missing previews. Keep all other records."),
-							TEXT("新增或更新已保存的贴图和控件蓝图，补齐缺失预览，保留其余记录。")))
+						: UiText(TEXT("Add and update saved textures, widgets, materials and string tables. Fill missing previews. Keep all other records."),
+							TEXT("新增或更新已保存的贴图、控件蓝图、材质及字符串表，补齐缺失预览，保留其余记录。")))
 				]
 				+ SVerticalBox::Slot().FillHeight(1).Padding(12)
 				[
@@ -225,8 +238,10 @@ namespace AutoBlueprint::AssetIndex
 				return;
 			}
 
+			Review.bUpgrade = Original.Version == 1;
+
 			if (!WaitForRegistry() || (!bClean && (!ScanTextures(Scope, Found, Review.Unreadable)
-				|| !ScanWidgets(Scope, Found, Review.Unreadable))))
+				|| !ScanWidgets(Scope, Found, Review.Unreadable) || !ScanResources(Scope, Found, Review.Unreadable))))
 			{
 				Notify(Ui(TEXT("Asset Registry scan incomplete. Try again later."), TEXT("资产注册表未完成扫描，请稍后重试。")));
 				return;
@@ -258,11 +273,17 @@ namespace AutoBlueprint::AssetIndex
 
 			if (!bClean)
 			{
+				if (!Review.Tables.Prepare(File, Found, Error))
+				{
+					Notify(Error);
+					return;
+				}
+
 				Review.Preview.Build(Original.Records, Found);
 
 				for (const auto& Pair : Found)
 				{
-					if (Pair.Value.bReusable && !Pair.Value.WidgetProperties->HasField(TEXT("preview_file")))
+					if (Pair.Value.bReusable && !Pair.Value.Properties->HasField(TEXT("preview_file")))
 					{
 						Review.MissingPreviews.Add(Pair.Key);
 					}
@@ -282,7 +303,7 @@ namespace AutoBlueprint::AssetIndex
 				return;
 			}
 
-			if (!Scope.IsCurrent() || !Original.Matches(File))
+			if (!Scope.IsCurrent() || !Original.Matches(File) || !Review.Tables.Matches(File))
 			{
 				Notify(Ui(TEXT("Inputs changed. Review the refreshed preview."), TEXT("设置或索引已变化，请重新核对预览。")));
 				continue;
@@ -290,7 +311,9 @@ namespace AutoBlueprint::AssetIndex
 
 			if (bClean)
 			{
-				if (!WaitForRegistry())
+				Review.bUpgrade = Original.Version == 1;
+
+			if (!WaitForRegistry())
 				{
 					Notify(Ui(TEXT("Asset scan incomplete. Index unchanged."), TEXT("资产扫描尚未完成，索引未修改。")));
 					return;
@@ -312,14 +335,14 @@ namespace AutoBlueprint::AssetIndex
 				// Render only newly scanned entries after confirmation. Never load a missing teammate's asset.
 				FillMissingPreviews(Review.MissingPreviews, Review.Preview.Updated);
 
-				if (!Scope.IsCurrent() || !Original.Matches(File))
+				if (!Scope.IsCurrent() || !Original.Matches(File) || !Review.Tables.Matches(File))
 				{
 					Notify(Ui(TEXT("Inputs changed. Review again."), TEXT("设置或索引已变化，请重新核对。")));
 					continue;
 				}
 			}
 
-			const EWriteResult Result = WriteIndex(File, Original, Review.Preview.Updated, Error);
+			const EWriteResult Result = WriteIndex(File, Original, Review.Preview.Updated, Error, Review.Tables);
 
 			if (Result == EWriteResult::Changed)
 			{

@@ -4,7 +4,7 @@
 
 ## 1. 交付约定
 
-四阶段共用本分支、设计、计划及后续的 `WidgetInstanceProperties-Validation.md`。第一阶段实施时创建验证文档，后续按阶段补充步骤、样例、清理方法和第 5 节验收表。用户仅维护第 5 节，状态以该节为准。
+四阶段共用本分支、设计、计划及[验收文档](WidgetInstanceProperties-Validation.md)。按阶段补充步骤、样例、清理方法和第 5 节验收表。用户仅维护第 5 节，状态以该节为准。
 
 每阶段先读取远程实际 HEAD、适用的 AGENTS.md、[constitution.md](constitution.md)、[Architecture.md](Architecture.md)、[plan.md](plan.md)及本功能文档。保留用户修改。按阶段开发、执行可用检查，提交并推送当前开发分支，报告提交、实测结果和待验证项。等待用户 fetch、Review、本地验收及下一阶段授权。不创建 PR，不合入 main。
 
@@ -18,6 +18,8 @@
 下文 C++ 路径相对 `Source/AutoBlueprintEditor/Private/`。模块名可按实际代码结构调整。
 
 ## 2. 第一阶段 · 资源索引与管理
+
+第一阶段的资产采集位于 `AssetIndex/ResourceIndex`，共享类型判断位于 `Assets/ResourceType`。验收入口为 `AutoBlueprint.InstanceResources`。本阶段保留布局 Schema v1，实例赋值从第二阶段开始。
 
 1. 先固定新旧索引样例及升级测试。扩展 `AssetIndex/AssetIndexStore`、`AssetIndexListener`、`AssetIndexActions`，分类型采集 Material、MaterialInstanceConstant 和 StringTable。复用现有范围设置、成功保存监听及重建确认，保留旧纹理和蓝图记录。
 2. 给每张表生成一份可独立校验的明细文件。对比内容后按需写入，重建预览同时列出缺失或变化的明细。确认前复核配置、主索引和关联明细。验证错误恢复和多人协作保护。

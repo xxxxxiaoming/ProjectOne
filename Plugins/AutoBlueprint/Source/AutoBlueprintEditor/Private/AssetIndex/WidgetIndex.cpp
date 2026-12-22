@@ -72,7 +72,7 @@ namespace AutoBlueprint::AssetIndex
 
 	bool ValidWidgetProperties(const FString& ObjectPath, const FIndexRecord& Record)
 	{
-		const FJsonObject& Props = *Record.WidgetProperties;
+		const FJsonObject& Props = *Record.Properties;
 
 		if (!Props.HasTypedField<EJson::String>(TEXT("class_path"))
 			|| !Props.GetStringField(TEXT("class_path")).Equals(ObjectPath + TEXT("_C"), ESearchCase::CaseSensitive))
@@ -259,7 +259,8 @@ namespace AutoBlueprint::AssetIndex
 
 		const auto Props = MakeShared<FJsonObject>();
 
-		Record.WidgetProperties = Props;
+		Record.Type = TEXT("WidgetBlueprint");
+		Record.Properties = Props;
 		Record.bReusable = Info.bReusable;
 		Props->SetStringField(TEXT("class_path"), Class->GetPathName());
 		Props->SetStringField(TEXT("description"), Info.Description);

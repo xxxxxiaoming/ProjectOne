@@ -8,8 +8,10 @@ namespace AutoBlueprint::AssetIndex
 {
 	struct FIndexRecord
 	{
-		// Set only for Widget Blueprints. Collected properties are snapshots, never UObject references.
-		TSharedPtr<FJsonObject> WidgetProperties;
+		FString Type = TEXT("Texture2D");
+		// Only populated when observing a saved string table. Never embedded in the main index.
+		FString Entries;
+		TSharedPtr<FJsonObject> Properties;
 		bool bReusable = false;
 
 		FString SourceFile;
@@ -27,10 +29,27 @@ namespace AutoBlueprint::AssetIndex
 
 	struct FSnapshot
 	{
+		int32 Version = 0;
 		bool bExists = false;
 		TArray<uint8> Bytes;
 		FRecords Records;
 
+		bool Matches(const FString& File) const;
+	};
+
+	struct FTableWrite
+	{
+		FString File;
+		FSnapshot Before;
+		TArray<uint8> Bytes;
+	};
+
+	struct FTableWrites
+	{
+		TArray<FTableWrite> Files;
+		TArray<FString> Changes;
+
+		bool Prepare(const FString& File, const FRecords& Found, FString& Error);
 		bool Matches(const FString& File) const;
 	};
 
@@ -43,6 +62,7 @@ namespace AutoBlueprint::AssetIndex
 
 	FString IndexFilename();
 	bool ReadIndex(const FString& File, FSnapshot& Snapshot, FString& Error);
-	EWriteResult WriteIndex(const FString& File, const FSnapshot& Original, const FRecords& Updated, FString& Error);
+	EWriteResult WriteIndex(const FString& File, const FSnapshot& Original, const FRecords& Updated, FString& Error,
+		const FTableWrites& Tables = FTableWrites());
 	bool MergeSaved(const FString& File, const FRecords& Saved, FString& Error);
 }

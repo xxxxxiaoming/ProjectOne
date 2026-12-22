@@ -1,6 +1,8 @@
 #include "AssetIndex/AssetIndexStore.h"
 
+#include "AssetIndex/ResourceIndex.h"
 #include "AssetIndex/WidgetIndex.h"
+#include "AutoBlueprintLog.h"
 #include "AutoBlueprintText.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
@@ -24,7 +26,7 @@ namespace AutoBlueprint::AssetIndex
 
 	void FIndexRecord::MergeMissing(const FIndexRecord& Previous)
 	{
-		if (WidgetProperties || Previous.WidgetProperties)
+		if (Properties || Previous.Properties)
 		{
 			return;
 		}
@@ -64,7 +66,7 @@ namespace AutoBlueprint::AssetIndex
 	FString FIndexRecord::ChangesFrom(const FIndexRecord& Previous) const
 	{
 		// Unchanged records in a merged snapshot share their immutable properties.
-		if (WidgetProperties && WidgetProperties == Previous.WidgetProperties && bReusable == Previous.bReusable)
+		if (Properties && Properties == Previous.Properties && Type == Previous.Type && bReusable == Previous.bReusable)
 		{
 			return FString();
 		}
@@ -80,16 +82,16 @@ namespace AutoBlueprint::AssetIndex
 			}
 		};
 
-		if (WidgetProperties || Previous.WidgetProperties)
+		if (Properties || Previous.Properties)
 		{
-			Compare(TEXT("type"), Previous.WidgetProperties ? TEXT("WidgetBlueprint") : TEXT("Texture2D"),
-				WidgetProperties ? TEXT("WidgetBlueprint") : TEXT("Texture2D"));
+			Compare(TEXT("type"), Previous.Type, Type);
 			Compare(TEXT("is_reusable"), Previous.bReusable ? TEXT("true") : TEXT("false"), bReusable ? TEXT("true") : TEXT("false"));
 
 			for (const TCHAR* Key : { TEXT("class_path"), TEXT("description"), TEXT("tags"), TEXT("design_size"),
-				TEXT("named_slots"), TEXT("exposed_properties"), TEXT("preview_file") })
+				TEXT("named_slots"), TEXT("exposed_properties"), TEXT("preview_file"), TEXT("material_domain"),
+				TEXT("parent"), TEXT("namespace"), TEXT("entries_file") })
 			{
-				Compare(Key, PropertyText(Previous.WidgetProperties, Key), PropertyText(WidgetProperties, Key));
+				Compare(Key, PropertyText(Previous.Properties, Key), PropertyText(Properties, Key));
 			}
 
 			return Changes;
@@ -251,7 +253,7 @@ namespace AutoBlueprint::AssetIndex
 		return Keys.IsEmpty() && Reader->GetErrorMessage().IsEmpty();
 	}
 
-	static bool Decode(const TArray<uint8>& Bytes, FRecords& Records)
+	static bool Decode(const TArray<uint8>& Bytes, FRecords& Records, int32& Version)
 	{
 		if (Bytes.IsEmpty() || Bytes.Contains(0))
 		{
@@ -266,10 +268,13 @@ namespace AutoBlueprint::AssetIndex
 		if (Encoded.Length() != Bytes.Num() || FMemory::Memcmp(Encoded.Get(), Bytes.GetData(), Bytes.Num()) != 0
 			|| !UniqueKeys(Json) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Root)
 			|| !Root || Root->Values.Num() != 2 || !Root->HasTypedField<EJson::Number>(TEXT("version"))
-			|| Root->GetNumberField(TEXT("version")) != 1 || !Root->HasTypedField<EJson::Object>(TEXT("assets")))
+			|| (Root->GetNumberField(TEXT("version")) != 1 && Root->GetNumberField(TEXT("version")) != 2)
+			|| !Root->HasTypedField<EJson::Object>(TEXT("assets")))
 		{
 			return false;
 		}
+
+		Version = static_cast<int32>(Root->GetNumberField(TEXT("version")));
 
 		for (const auto& Pair : Root->GetObjectField(TEXT("assets"))->Values)
 		{
@@ -294,6 +299,8 @@ namespace AutoBlueprint::AssetIndex
 			const FString Type = Item->GetStringField(TEXT("type"));
 			FIndexRecord& Record = Records.Add(Pair.Key);
 
+			Record.Type = Type;
+
 			if (Type.Equals(TEXT("WidgetBlueprint"), ESearchCase::CaseSensitive))
 			{
 				if (Item->Values.Num() != 5 || !Item->HasTypedField<EJson::Boolean>(TEXT("is_reusable")))
@@ -302,9 +309,18 @@ namespace AutoBlueprint::AssetIndex
 				}
 
 				Record.bReusable = Item->GetBoolField(TEXT("is_reusable"));
-				Record.WidgetProperties = Item->GetObjectField(TEXT("properties"));
+				Record.Properties = Item->GetObjectField(TEXT("properties"));
 
 				if (!ValidWidgetProperties(Pair.Key, Record))
+				{
+					return false;
+				}
+			}
+			else if (Root->GetNumberField(TEXT("version")) == 2 && !Type.Equals(TEXT("Texture2D"), ESearchCase::CaseSensitive))
+			{
+				Record.Properties = Item->GetObjectField(TEXT("properties"));
+
+				if (Item->Values.Num() != 4 || !ValidResourceProperties(Pair.Key, Record))
 				{
 					return false;
 				}
@@ -349,7 +365,7 @@ namespace AutoBlueprint::AssetIndex
 		Paths.Sort();
 
 		Writer->WriteObjectStart();
-		Writer->WriteValue(TEXT("version"), 1);
+		Writer->WriteValue(TEXT("version"), 2);
 		Writer->WriteObjectStart(TEXT("assets"));
 
 		for (const FString& Path : Paths)
@@ -360,12 +376,17 @@ namespace AutoBlueprint::AssetIndex
 			Writer->WriteValue(TEXT("name"), AssetName(Path));
 			Writer->WriteValue(TEXT("object_path"), Path);
 
-			if (Item.WidgetProperties)
+			if (Item.Properties)
 			{
-				const TSharedPtr<FJsonValue> Properties = MakeShared<FJsonValueObject>(Item.WidgetProperties);
+				const TSharedPtr<FJsonValue> Properties = MakeShared<FJsonValueObject>(Item.Properties);
 
-				Writer->WriteValue(TEXT("type"), TEXT("WidgetBlueprint"));
-				Writer->WriteValue(TEXT("is_reusable"), Item.bReusable);
+				Writer->WriteValue(TEXT("type"), Item.Type);
+
+				if (Item.Type == TEXT("WidgetBlueprint"))
+				{
+					Writer->WriteValue(TEXT("is_reusable"), Item.bReusable);
+				}
+
 				FJsonSerializer::Serialize(Properties, TEXT("properties"), Writer, false);
 				Writer->WriteObjectEnd();
 				continue;
@@ -421,17 +442,169 @@ namespace AutoBlueprint::AssetIndex
 			return false;
 		}
 
-		if (Snapshot.bExists && !Decode(Snapshot.Bytes, Snapshot.Records))
+		if (Snapshot.bExists && !Decode(Snapshot.Bytes, Snapshot.Records, Snapshot.Version))
 		{
-			Error = Ui(TEXT("Invalid or incompatible index. Restore a valid version 1 file."), TEXT("索引损坏或版本不兼容，请恢复有效的版本 1 文件。"));
+			Error = Ui(TEXT("Invalid or incompatible index. Restore a valid version 1 or 2 file."), TEXT("索引损坏或版本不兼容，请恢复有效的版本 1 或 2 文件。"));
 			return false;
 		}
 
 		return true;
 	}
 
-	// Updated contains the complete index after a save, rebuild, or explicit cleanup.
-	EWriteResult WriteIndex(const FString& File, const FSnapshot& Original, const FRecords& Updated, FString& Error)
+	// Table keys are case-sensitive text identifiers. Use the streaming reader so
+	// "Buy" and "buy" never collapse into one FString map entry.
+	static bool ValidTable(const TArray<uint8>& Bytes, const FString& Owner)
+	{
+		if (Bytes.IsEmpty() || Bytes.Contains(0))
+		{
+			return false;
+		}
+
+		const FUTF8ToTCHAR Decoded(reinterpret_cast<const UTF8CHAR*>(Bytes.GetData()), Bytes.Num());
+		const FString Json(Decoded.Length(), Decoded.Get());
+		const FTCHARToUTF8 Encoded(*Json);
+
+		if (Encoded.Length() != Bytes.Num() || FMemory::Memcmp(Encoded.Get(), Bytes.GetData(), Bytes.Num()) != 0)
+		{
+			return false;
+		}
+
+		const auto Reader = TJsonReaderFactory<>::Create(Json);
+		TArray<FString> Keys;
+		EJsonNotation Token;
+		int32 Depth = 0;
+		bool bVersion = false;
+		bool bOwner = false;
+		bool bEntries = false;
+
+		while (Reader->ReadNext(Token))
+		{
+			const FString& Key = Reader->GetIdentifier();
+
+			if (Token == EJsonNotation::ObjectEnd && Depth > 0)
+			{
+				--Depth;
+			}
+			else if (Depth == 0 && Token == EJsonNotation::ObjectStart && !bVersion && !bOwner && !bEntries)
+			{
+				++Depth;
+			}
+			else if (Depth == 1 && Token == EJsonNotation::Number && !bVersion
+				&& Key.Equals(TEXT("version"), ESearchCase::CaseSensitive) && Reader->GetValueAsNumber() == 1)
+			{
+				bVersion = true;
+			}
+			else if (Depth == 1 && Token == EJsonNotation::String && !bOwner
+				&& Key.Equals(TEXT("object_path"), ESearchCase::CaseSensitive)
+				&& Reader->GetValueAsString().Equals(Owner, ESearchCase::CaseSensitive))
+			{
+				bOwner = true;
+			}
+			else if (Depth == 1 && Token == EJsonNotation::ObjectStart && !bEntries
+				&& Key.Equals(TEXT("entries"), ESearchCase::CaseSensitive))
+			{
+				bEntries = true;
+				++Depth;
+			}
+			else if (Depth == 2 && Token == EJsonNotation::String && !Key.IsEmpty())
+			{
+				Keys.Add(Key);
+			}
+			else
+			{
+				return false;
+			}
+		}
+
+		// String table keys that differ only by case are distinct.
+		Keys.Sort([](const FString& A, const FString& B)
+		{
+			return A.Compare(B, ESearchCase::CaseSensitive) < 0;
+		});
+
+		for (int32 Index = 1; Index < Keys.Num(); ++Index)
+		{
+			if (Keys[Index - 1].Equals(Keys[Index], ESearchCase::CaseSensitive))
+			{
+				return false;
+			}
+		}
+
+		return Depth == 0 && bVersion && bOwner && bEntries && Reader->GetErrorMessage().IsEmpty();
+	}
+
+	static bool SafeTableLocation(const FString& File, const FString& Table)
+	{
+		std::error_code Status;
+		const auto Root = std::filesystem::weakly_canonical(WritebackFile::NativePath(FPaths::GetPath(File)), Status);
+
+		if (Status)
+		{
+			return false;
+		}
+
+		const auto Actual = std::filesystem::weakly_canonical(WritebackFile::NativePath(Table), Status);
+		const auto Relative = Actual.lexically_relative(Root);
+
+		return !Status && !Relative.empty() && *Relative.begin() == "StringTables"
+			&& Actual == Root / WritebackFile::NativePath(Table.Mid(FPaths::GetPath(File).Len() + 1));
+	}
+
+	bool FTableWrites::Prepare(const FString& File, const FRecords& Found, FString& Error)
+	{
+		Files.Reset();
+		Changes.Reset();
+
+		for (const auto& Pair : Found)
+		{
+			if (Pair.Value.Entries.IsEmpty())
+			{
+				continue;
+			}
+
+			const FString Relative = TableFile(Pair.Key);
+			const FString Target = FPaths::GetPath(File) / Relative.RightChop(UE_ARRAY_COUNT(TEXT("UIBlueprintResources/")) - 1);
+			FTableWrite& Table = Files.AddDefaulted_GetRef();
+			const FTCHARToUTF8 Utf8(*Pair.Value.Entries);
+
+			Table.File = Target;
+			Table.Bytes.Append(reinterpret_cast<const uint8*>(Utf8.Get()), Utf8.Length());
+			Table.Before.bExists = FPaths::FileExists(Target);
+
+			if (!SafeTableLocation(File, Target) || FPaths::DirectoryExists(Target)
+				|| !ValidTable(Table.Bytes, Pair.Key)
+				|| (Table.Before.bExists && (!FFileHelper::LoadFileToArray(Table.Before.Bytes, *Target)
+					|| !ValidTable(Table.Before.Bytes, Pair.Key))))
+			{
+				Error = Ui(TEXT("Unsafe, unreadable or mismatched table file. Check it before rebuilding. "),
+					TEXT("明细路径、文件内容或所属资产异常，请核对后重建。")) + Target;
+				return false;
+			}
+
+			if (Table.Bytes != Table.Before.Bytes)
+			{
+				Changes.Add(Relative);
+			}
+		}
+
+		Changes.Sort();
+		return true;
+	}
+
+	bool FTableWrites::Matches(const FString& File) const
+	{
+		for (const FTableWrite& Table : Files)
+		{
+			if (!SafeTableLocation(File, Table.File) || !Table.Before.Matches(Table.File))
+			{
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	static EWriteResult PublishFile(const FString& File, const FSnapshot& Original, const TArray<uint8>& Bytes, FString& Error)
 	{
 		IFileManager& Files = IFileManager::Get();
 
@@ -447,29 +620,18 @@ namespace AutoBlueprint::AssetIndex
 			return EWriteResult::Failed;
 		}
 
-		if (Original.bExists && SameContents(Original.Records, Updated))
-		{
-			return EWriteResult::Success;
-		}
-
 		const FString Directory = FPaths::GetPath(File);
 		const FString Temp = Directory / (FGuid::NewGuid().ToString() + TEXT(".tmp")); // create a .tmp file under the same directory.
-		const FString Json = Encode(Updated);
-		const FTCHARToUTF8 Utf8(*Json);
-		TArray<uint8> Bytes;
-
-		Bytes.Append(reinterpret_cast<const uint8*>(Utf8.Get()), Utf8.Length());
-
 		ON_SCOPE_EXIT
 		{
 			Files.Delete(*Temp, false);
 		};
 
-		FSnapshot Check;
+		TArray<uint8> Check;
 
 		if ((!Files.DirectoryExists(*Directory) && !Files.MakeDirectory(*Directory, true))
 			|| !FFileHelper::SaveArrayToFile(Bytes, *Temp, &Files, FILEWRITE_NoReplaceExisting)
-			|| !ReadIndex(Temp, Check, Error) || Check.Bytes != Bytes)
+			|| !FFileHelper::LoadFileToArray(Check, *Temp) || Check != Bytes)
 		{
 			Error = Ui(TEXT("Cannot write or validate the temporary index."), TEXT("无法写入或验证临时索引。"));
 			return EWriteResult::Failed;
@@ -513,6 +675,110 @@ namespace AutoBlueprint::AssetIndex
 		return EWriteResult::Failed;
 	}
 
+	EWriteResult WriteIndex(const FString& File, const FSnapshot& Original, const FRecords& Updated, FString& Error,
+		const FTableWrites& Tables)
+	{
+		if (!Original.Matches(File) || !Tables.Matches(File))
+		{
+			return EWriteResult::Changed;
+		}
+
+		if (Original.bExists && IFileManager::Get().IsReadOnly(*File))
+		{
+			Error = Ui(TEXT("The index is read-only."), TEXT("索引文件只读。"));
+			return EWriteResult::Failed;
+		}
+
+		const bool bWriteMain = !Original.bExists || Original.Version < 2 || !SameContents(Original.Records, Updated);
+		TArray<uint8> Bytes;
+
+		if (bWriteMain)
+		{
+			const FString Json = Encode(Updated);
+			const FTCHARToUTF8 Utf8(*Json);
+			FRecords Check;
+			int32 Version = 0;
+
+			Bytes.Append(reinterpret_cast<const uint8*>(Utf8.Get()), Utf8.Length());
+
+			if (!Decode(Bytes, Check, Version))
+			{
+				Error = Ui(TEXT("Cannot validate updated index."), TEXT("更新后的索引校验失败。"));
+				return EWriteResult::Failed;
+			}
+		}
+
+		TArray<FString> Published;
+		auto Failure = [&](EWriteResult Result, const FString& Target)
+		{
+			if (Published.IsEmpty())
+			{
+				Error += TEXT(" ") + Target;
+				return Result;
+			}
+
+			Error += FString(Ui(TEXT("\nAlready written: "), TEXT("\n已写入："))) + FString::Join(Published, TEXT(", "))
+				+ Ui(TEXT("\nRebuild to repair remaining files starting with "), TEXT("\n请重建修复剩余文件，首个未完成文件为 ")) + Target;
+			return EWriteResult::Failed;
+		};
+
+		for (const FTableWrite& Table : Tables.Files)
+		{
+			if (Table.Bytes == Table.Before.Bytes)
+			{
+				continue;
+			}
+
+			if (!Original.Matches(File) || !SafeTableLocation(File, Table.File))
+			{
+				return Failure(EWriteResult::Changed, Table.File);
+			}
+
+			const EWriteResult Result = PublishFile(Table.File, Table.Before, Table.Bytes, Error);
+
+			if (Result != EWriteResult::Success)
+			{
+				return Failure(Result, Table.File);
+			}
+
+			Published.Add(Table.File);
+		}
+
+		for (const FTableWrite& Table : Tables.Files)
+		{
+			TArray<uint8> Current;
+
+			if (!SafeTableLocation(File, Table.File) || !FFileHelper::LoadFileToArray(Current, *Table.File) || Current != Table.Bytes)
+			{
+				return Failure(EWriteResult::Changed, Table.File);
+			}
+		}
+
+		if (!bWriteMain)
+		{
+			return Original.Matches(File) ? EWriteResult::Success : Failure(EWriteResult::Changed, File);
+		}
+
+		const EWriteResult Result = PublishFile(File, Original, Bytes, Error);
+
+		if (Result != EWriteResult::Success)
+		{
+			return Failure(Result, File);
+		}
+
+		for (const auto& Pair : Original.Records)
+		{
+			if (Pair.Value.Type == TEXT("StringTable") && (!Updated.Contains(Pair.Key)
+				|| Updated.FindChecked(Pair.Key).Type != TEXT("StringTable")))
+			{
+				UE_LOG(LogAutoBlueprint, Warning, TEXT("%s %s"), Ui(TEXT("Review retained string table file:"),
+					TEXT("请核对保留的字符串表明细：")), *TableFile(Pair.Key));
+			}
+		}
+
+		return EWriteResult::Success;
+	}
+
 	//@File: path of AssetIndex.json
 	bool MergeSaved(const FString& File, const FRecords& Saved, FString& Error)
 	{
@@ -541,7 +807,14 @@ namespace AutoBlueprint::AssetIndex
 				Updated.Add(Pair.Key, MoveTemp(Item));
 			}
 
-			const EWriteResult Result = WriteIndex(File, Original, Updated, Error);
+			FTableWrites Tables;
+
+			if (!Tables.Prepare(File, Saved, Error))
+			{
+				return false;
+			}
+
+			const EWriteResult Result = WriteIndex(File, Original, Updated, Error, Tables);
 
 			if (Result != EWriteResult::Changed)
 			{

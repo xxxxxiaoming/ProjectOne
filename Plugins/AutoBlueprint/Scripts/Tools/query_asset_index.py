@@ -86,7 +86,55 @@ def validate_widget(path, entry):
             raise ValueError(f"invalid property {name}: {path}")
 
 
-def validate_entry(path, entry):
+DOMAINS = ("Surface", "DeferredDecal", "LightFunction", "Volume", "PostProcess", "UI", "RuntimeVirtualTexture")
+
+
+def validate_resource(path, kind, props):
+    if not isinstance(props, dict):
+        raise ValueError(f"invalid properties: {path}")
+    if kind == "StringTable":
+        expected = "UIBlueprintResources/StringTables/" + path[6:].partition(".")[0] + ".json"
+        if (set(props) != {"namespace", "entries_file"} or not isinstance(props["namespace"], str)
+                or path.partition(".")[0].rsplit("/", 1)[-1] != path.partition(".")[2]
+                or props["entries_file"] != expected):
+            raise ValueError(f"invalid table metadata: {path}")
+        return
+    keys = {"material_domain"}
+    if kind == "MaterialInstanceConstant":
+        keys.add("parent")
+        parent = props.get("parent")
+        if not isinstance(parent, str) or not re.fullmatch(r"/[^./\\:\s]+(?:/[^./\\:\s]+)+\.[^./\\:\s]+", parent):
+            raise ValueError(f"invalid material parent: {path}")
+    if set(props) != keys or props["material_domain"] not in DOMAINS:
+        raise ValueError(f"invalid material metadata: {path}")
+
+
+def matching_entries(args, entry):
+    # Resolve only the verified package-derived suffix relative to the supplied index.
+    root = args.index.resolve().parent
+    suffix = entry["properties"]["entries_file"].split("/", 1)[1]
+    file = root / suffix
+    if file.resolve() != file:
+        raise ValueError(f"unexpected table location: {file}")
+    try:
+        table = json.loads(file.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
+    except (ValueError, RecursionError) as exc:
+        raise ValueError(f"{file}: {exc}") from exc
+    if (not isinstance(table, dict) or set(table) != {"version", "object_path", "entries"}
+            or type(table["version"]) is not int or table["version"] != 1
+            or table["object_path"] != entry["object_path"] or not isinstance(table["entries"], dict)):
+        raise ValueError(f"invalid table or asset identity: {file}")
+    for key, text in sorted(table["entries"].items()):
+        if not key or not isinstance(text, str):
+            raise ValueError(f"invalid entry: {file}")
+        if (args.key is None or args.key == key) and (args.text is None or args.text == text):
+            yield dict(object_path=entry["object_path"], key=key, text=text)
+
+
+def validate_entry(path, entry, version):
+    types = ("Texture2D", "WidgetBlueprint")
+    if version == 2:
+        types += ("Material", "MaterialInstanceConstant", "StringTable")
     object_path(path)
     keys = {"name", "object_path", "type", "properties"}
     if isinstance(entry, dict) and entry.get("type") == "WidgetBlueprint":
@@ -94,9 +142,12 @@ def validate_entry(path, entry):
     if not isinstance(entry, dict) or set(entry) != keys:
         raise ValueError(f"invalid asset fields: {path}")
     if (entry["object_path"] != path or entry["name"] != path.split(".")[1]
-            or entry["type"] not in ("Texture2D", "WidgetBlueprint")):
+            or entry["type"] not in types):
         raise ValueError(f"inconsistent or unsupported asset: {path}")
 
+    if entry["type"] in ("StringTable", "Material", "MaterialInstanceConstant"):
+        validate_resource(path, entry["type"], entry["properties"])
+        return
     if entry["type"] == "WidgetBlueprint":
         validate_widget(path, entry)
         return
@@ -120,7 +171,7 @@ def validate_entry(path, entry):
 def query(args):
     root = json.loads(args.index.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
     if (not isinstance(root, dict) or set(root) != {"version", "assets"}
-            or type(root["version"]) is not int or root["version"] != 1
+            or type(root["version"]) is not int or root["version"] not in (1, 2)
             or not isinstance(root["assets"], dict)):
         raise ValueError("invalid index or unsupported version")
 
@@ -130,7 +181,7 @@ def query(args):
         if path.lower() in seen:
             raise ValueError(f"duplicate UE object path: {path}")
         seen.add(path.lower())
-        validate_entry(path, entry)
+        validate_entry(path, entry, root["version"])
         props = entry["properties"]
         if (args.name is not None and entry["name"] != args.name
                 or args.type is not None and entry["type"] != args.type
@@ -141,10 +192,15 @@ def query(args):
                 or args.description is not None and ("description" not in props
                     or args.description.casefold() not in props["description"].casefold())
                 or args.property is not None and args.property not in props.get("exposed_properties", {})
+                or args.material_domain is not None and props.get("material_domain") != args.material_domain
                 or args.source is not None and props.get("source_file") != args.source
                 or args.hash is not None and props.get("source_hash", "").lower() != args.hash):
             continue
-        result.append(entry)
+        if args.key is not None or args.text is not None:
+            if entry["type"] == "StringTable":
+                result.extend(matching_entries(args, entry))
+        else:
+            result.append(entry)
     return result
 
 
@@ -163,11 +219,14 @@ def main():
     parser.add_argument("--tag", action="append", default=[], help="require each exact tag")
     parser.add_argument("--description", help="case-insensitive substring")
     parser.add_argument("--property", help="exact exposed property name")
+    parser.add_argument("--material-domain", choices=DOMAINS)
+    parser.add_argument("--key", help="exact string table key")
+    parser.add_argument("--text", help="exact source text across string tables")
     args = parser.parse_args()
     try:
         data = json.dumps(query(args), ensure_ascii=False, indent=2, sort_keys=True)
         sys.stdout.buffer.write((data + "\n").encode("utf-8"))
-    except (OSError, ValueError, RecursionError) as exc:
+    except (OSError, ValueError, RecursionError, RuntimeError) as exc:
         parser.exit(1, f"{args.index}: {exc}\n")
 
 

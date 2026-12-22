@@ -146,8 +146,8 @@ bool FAutoBlueprintP9ReuseTest::RunTest(const FString& Parameters)
 	SetReusable(*Button, true);
 	TestTrue(TEXT("Reusable component has the generated class, design size and external slot"),
 		DescribeWidget(*Button, Entry) && Entry.bReusable && ValidWidgetProperties(Component.TargetAssetPath, Entry)
-		&& Entry.WidgetProperties->HasField(TEXT("design_size"))
-		&& Entry.WidgetProperties->TryGetStringArrayField(TEXT("named_slots"), Slots) && Slots.Contains(TEXT("Caption")));
+		&& Entry.Properties->HasField(TEXT("design_size"))
+		&& Entry.Properties->TryGetStringArrayField(TEXT("named_slots"), Slots) && Slots.Contains(TEXT("Caption")));
 
 	SetReusable(*Button, false);
 	TestTrue(TEXT("Unmark retains human metadata"), ReadComponentMetadata(*Button, Info)

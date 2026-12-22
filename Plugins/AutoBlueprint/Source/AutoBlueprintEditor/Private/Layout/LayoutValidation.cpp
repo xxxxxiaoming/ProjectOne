@@ -1,5 +1,6 @@
 #include "Layout/LayoutValidation.h"
 
+#include "Assets/ResourceType.h"
 #include "Widgets/WidgetTypeRegistry.h"
 #include "Widgets/WidgetClassReference.h"
 #include "Dom/JsonObject.h"
@@ -210,14 +211,14 @@ namespace
 		return true;
 	}
 
-	bool ExistingAsset(const FString& Path, UClass* Class, const FString& JsonPath, FAutoBlueprintValidationResult& R)
+	UObject* ExistingAsset(const FString& Path, UClass* Class, const FString& JsonPath, FAutoBlueprintValidationResult& R)
 	{
 		FText Reason;
 
 		if (!Path.StartsWith(TEXT("/Game/"), ESearchCase::CaseSensitive) || !FPackageName::IsValidObjectPath(Path, &Reason))
 		{
 			AddLayoutValidationError(R, TEXT("INVALID_OBJECT_PATH"), JsonPath, TEXT("Expected a project asset object path."), FString(), Path);
-			return false;
+			return nullptr;
 		}
 
 		UObject* Object = FSoftObjectPath(Path).TryLoad();
@@ -225,19 +226,19 @@ namespace
 		if (!Object)
 		{
 			AddLayoutValidationError(R, TEXT("MISSING_RESOURCE"), JsonPath, TEXT("Cannot load the referenced resource."), FString(), Path);
-			return false;
+			return nullptr;
 		}
 
 		if (!Object->IsA(Class))
 		{
 			AddLayoutValidationError(R, TEXT("INVALID_RESOURCE_TYPE"), JsonPath, TEXT("Resource has the wrong UE class."), FString(), Path);
-			return false;
+			return nullptr;
 		}
 
-		return true;
+		return Object;
 	}
 
-	void ResourceReferences(const FLayoutValue& Value, const TSet<FString>& Aliases, const FString& Path,
+	void ResourceReferences(const FLayoutValue& Value, const TMap<FString, FString>& Aliases, const FString& Path,
 		const FString& Widget, FAutoBlueprintValidationResult& R)
 	{
 		for (const auto& Pair : Value.Fields)
@@ -247,6 +248,11 @@ namespace
 			if (Pair.Key == TEXT("resource") && !Aliases.Contains(Pair.Value->String))
 			{
 				AddLayoutValidationError(R, TEXT("MISSING_RESOURCE"), P, TEXT("Unknown resource alias: ") + Pair.Value->String, Widget);
+			}
+			else if (Pair.Key == TEXT("resource")
+				&& !MatchesResourceUse(Aliases.FindChecked(Pair.Value->String), FString(), EResourceUse::Texture))
+			{
+				AddLayoutValidationError(R, TEXT("INVALID_RESOURCE_TYPE"), P, TEXT("This field requires a Texture2D."), Widget);
 			}
 			else if (Pair.Key == TEXT("font"))
 			{
@@ -266,7 +272,7 @@ namespace
 	// resource references validation
 	// duplicated node names?
 	FLayoutNode ParseNode(const FObject& O, const FWidgetTypeDescriptor* Parent, const FString& Path, int32 Depth,
-		int32& Count, TSet<FName>& Names, const TSet<FString>& Aliases, FAutoBlueprintValidationResult& R)
+		int32& Count, TSet<FName>& Names, const TMap<FString, FString>& Aliases, FAutoBlueprintValidationResult& R)
 	{
 		FLayoutNode N;
 
@@ -498,14 +504,14 @@ bool ValidateWritebackDocument(const TSharedPtr<FJsonObject>& Document, FAutoBlu
 		return false;
 	}
 
-	TSet<FString> Aliases;
+	TMap<FString, FString> Aliases;
 	const FObject* Resources = nullptr;
 
 	if (Document->TryGetObjectField(TEXT("resources"), Resources))
 	{
 		for (const auto& Entry : (*Resources)->Values)
 		{
-			Aliases.Add(Entry.Key);
+			Aliases.Add(Entry.Key, TEXT("Texture2D"));
 
 			FLayoutResource Resource;
 
@@ -592,7 +598,7 @@ FAutoBlueprintValidationResult ValidateLayoutJson(const FString& Json, FLayoutSp
 		R.PlannedAssetPath = Layout.PackagePath + TEXT(".") + FPackageName::GetLongPackageAssetName(Layout.PackagePath);
 	}
 
-	TSet<FString> Aliases;
+	TMap<FString, FString> Aliases;
 	TSet<FName> Targets;
 
 	Targets.Add(FName(*Layout.PackagePath));
@@ -607,8 +613,6 @@ FAutoBlueprintValidationResult ValidateLayoutJson(const FString& Json, FLayoutSp
 
 		for (const FString& Key : ResourceAliases)
 		{
-			Aliases.Add(Key);
-
 			const FObject O = (*Resources)->GetObjectField(Key);
 			const FString P = TEXT("$.resources.") + Key;
 
@@ -619,7 +623,17 @@ FAutoBlueprintValidationResult ValidateLayoutJson(const FString& Json, FLayoutSp
 			if (O->TryGetStringField(TEXT("object_path"), Resource.ObjectPath))
 			{
 				// imported resources
-				ExistingAsset(Resource.ObjectPath, UTexture2D::StaticClass(), P + TEXT(".object_path"), R);
+				if (UObject* Existing = ExistingAsset(Resource.ObjectPath, UObject::StaticClass(), P + TEXT(".object_path"), R))
+				{
+					Resource.AssetType = ResourceType(*Existing);
+
+					if (Resource.AssetType.IsEmpty() || !Existing->IsAsset()
+						|| (Resource.AssetType.StartsWith(TEXT("Material")) && MaterialDomainName(*Existing).IsEmpty()))
+					{
+						AddLayoutValidationError(R, TEXT("INVALID_RESOURCE_TYPE"), P + TEXT(".object_path"),
+							TEXT("Expected a texture, material, material instance or string table asset."), FString(), Resource.ObjectPath);
+					}
+				}
 			}
 			else
 			{
@@ -645,6 +659,7 @@ FAutoBlueprintValidationResult ValidateLayoutJson(const FString& Json, FLayoutSp
 				}
 			}
 
+			Aliases.Add(Key, Resource.AssetType);
 			Layout.Resources.Add(MoveTemp(Resource));
 		}
 	}

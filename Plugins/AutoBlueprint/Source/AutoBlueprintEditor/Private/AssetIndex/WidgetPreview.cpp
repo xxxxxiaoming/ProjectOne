@@ -237,8 +237,8 @@ namespace AutoBlueprint::AssetIndex
 		const FString Relative = PreviewPath(Path);
 		const FString File = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir(), Relative);
 
-		if (!Record.bReusable || !Record.WidgetProperties || !Path.StartsWith(TEXT("/Game/"))
-			|| Record.WidgetProperties->GetStringField(TEXT("class_path")) != Path + TEXT("_C")
+		if (!Record.bReusable || !Record.Properties || !Path.StartsWith(TEXT("/Game/"))
+			|| Record.Properties->GetStringField(TEXT("class_path")) != Path + TEXT("_C")
 			|| !RenderPreviewFile(Blueprint, File))
 		{
 			UE_LOG(LogAutoBlueprint, Warning, TEXT("%s %s"), *Path, Ui(
@@ -247,7 +247,7 @@ namespace AutoBlueprint::AssetIndex
 			return false;
 		}
 
-		Record.WidgetProperties->SetStringField(TEXT("preview_file"), Relative);
+		Record.Properties->SetStringField(TEXT("preview_file"), Relative);
 		return true;
 	}
 

@@ -537,7 +537,9 @@ Win64 在目标目录中写完临时文件后用不覆盖已有目标的 `MoveFi
 
 ## 共享资源索引
 
-Editor 模块中的 `Private/AssetIndex/` 独立观察 Texture2D 和 Widget Blueprint 的成功保存事件，按对象路径合并同轮记录，写入前按最新配置筛选。重建从磁盘资产注册表枚举，读取导入信息或已保存蓝图的 Metadata 和生成类，跳过有未保存编辑的蓝图。用户主动扩大收录范围后可选择立即进入重建预览。清理需另行勾选。三种操作共用目录规则、版本校验和文件替换逻辑。索引写入失败不会回滚已保存的资产。Python 离线查询读取共享 JSON，供 Agent 编写布局时选择引用。实际生成继续使用原有布局校验和 CreateOnly 约束。见[资源索引方案](AssetIndex-Design.md)。
+Editor 模块中的 `Private/AssetIndex/` 独立观察 Texture2D、Widget Blueprint、Material、MaterialInstanceConstant 和 StringTable 的成功保存事件，按对象路径合并同轮记录，写入前按最新配置筛选。重建从磁盘资产注册表枚举，读取导入信息或已保存蓝图的 Metadata 和生成类，跳过有未保存编辑的蓝图。用户主动扩大收录范围后可选择立即进入重建预览。清理需另行勾选。三种操作共用目录规则、版本校验和文件替换逻辑。索引写入失败不会回滚已保存的资产。Python 离线查询读取共享 JSON，供 Agent 编写布局时选择引用。实际生成继续使用原有布局校验和 CreateOnly 约束。见[资源索引方案](AssetIndex-Design.md)。
+
+索引读取兼容 v1，写入采用 v2。每张 StringTable 的源文单独保存在 `UIBlueprintResources/StringTables/` 下。先发布变更的明细，再更新主索引，失败时报告已写入文件及出错路径。布局验证和构建通过 `Assets/ResourceType` 判断实际类型及使用限制，`FResolvedResources` 在导入 PNG 前解析已有对象并持有强引用。见[实例属性方案](WidgetInstanceProperties-Design.md#3-索引与资源)。
 
 `ComponentMetadata` 负责可复用标记、描述和标签。布局仅提供后两者，编译成功后写入包内，整树回写和独立导出共用序列化。开发者手动标记的蓝图在索引中提供生成类、可用插槽和可编辑实例属性。预览在保存回调之外以 Designer 模式离屏绘制，失败时保留原图。索引和回写各自监听保存成功事件，均不主动再次保存蓝图。
 

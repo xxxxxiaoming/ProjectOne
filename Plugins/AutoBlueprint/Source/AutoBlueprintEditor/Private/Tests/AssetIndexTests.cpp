@@ -168,11 +168,12 @@ bool FAutoBlueprintIndexStoreTest::RunTest(const FString& Parameters)
 	Fields->SetObjectField(TEXT("CaptionText"), Caption);
 
 	Entry.bReusable = true;
-	Entry.WidgetProperties = MakeShared<FJsonObject>();
-	Entry.WidgetProperties->SetStringField(TEXT("class_path"), Widget + TEXT("_C"));
-	Entry.WidgetProperties->SetStringField(TEXT("preview_file"), PreviewPath(Widget));
-	Entry.WidgetProperties->SetArrayField(TEXT("tags"), { MakeShared<FJsonValueString>(TEXT("Confirm")) });
-	Entry.WidgetProperties->SetObjectField(TEXT("exposed_properties"), Fields);
+	Entry.Type = TEXT("WidgetBlueprint");
+	Entry.Properties = MakeShared<FJsonObject>();
+	Entry.Properties->SetStringField(TEXT("class_path"), Widget + TEXT("_C"));
+	Entry.Properties->SetStringField(TEXT("preview_file"), PreviewPath(Widget));
+	Entry.Properties->SetArrayField(TEXT("tags"), { MakeShared<FJsonValueString>(TEXT("Confirm")) });
+	Entry.Properties->SetObjectField(TEXT("exposed_properties"), Fields);
 
 	if (!TestTrue(TEXT("Round-trip mixed assets"), MergeSaved(File, Widgets, Error) && ReadIndex(File, Mixed, Error)
 		&& Mixed.Records.Num() == 3 && Mixed.Records.Contains(Widget) && Mixed.Records.FindChecked(Widget).bReusable))
@@ -182,14 +183,14 @@ bool FAutoBlueprintIndexStoreTest::RunTest(const FString& Parameters)
 	}
 
 	TestTrue(TEXT("Nested properties stable"), MergeSaved(File, Widgets, Error) && Mixed.Matches(File));
-	Entry.WidgetProperties->SetStringField(TEXT("preview_file"), TEXT("Other.png"));
+	Entry.Properties->SetStringField(TEXT("preview_file"), TEXT("Other.png"));
 	TestFalse(TEXT("Preview must belong to asset"), ValidWidgetProperties(Widget, Entry));
-	Entry.WidgetProperties->RemoveField(TEXT("preview_file"));
+	Entry.Properties->RemoveField(TEXT("preview_file"));
 	Entry.bReusable = false;
 	Review.Build(Mixed.Records, Widgets);
 	TestTrue(TEXT("Unmark shown in preview"), Review.Changed.Num() == 1 && Review.Changed[0].Contains(TEXT("is_reusable")));
 
-	for (const TCHAR* Invalid : { TEXT("{"), TEXT("{\"version\":2,\"assets\":{}}"),
+	for (const TCHAR* Invalid : { TEXT("{"), TEXT("{\"version\":3,\"assets\":{}}"),
 		TEXT("{\"version\":1,\"assets\":{},\"assets\":{}}"),
 		TEXT("{\"version\":1,\"assets\":{\"/Game/T.T\":{\"name\":\"T\",\"object_path\":\"/Game/X.X\",\"type\":\"Texture2D\",\"properties\":{}}}}") })
 	{

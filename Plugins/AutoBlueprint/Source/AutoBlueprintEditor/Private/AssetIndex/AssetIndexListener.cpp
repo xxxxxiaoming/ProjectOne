@@ -1,6 +1,8 @@
 #include "AssetIndex/AssetIndexListener.h"
 
 #include "AssetIndex/AutoBlueprintIndexSettings.h"
+#include "AssetIndex/ResourceIndex.h"
+#include "Assets/ResourceType.h"
 #include "AssetIndex/TextureIndex.h"
 #include "AssetIndex/WidgetIndex.h"
 #include "AutoBlueprintLog.h"
@@ -128,6 +130,20 @@ namespace AutoBlueprint::AssetIndex
 			else
 			{
 				PreviewRequests.Remove(Path);
+			}
+
+			Pending.Add(Path, MoveTemp(Item));
+		}
+		else if (!ResourceType(*Asset).IsEmpty() && !Asset->IsA<UTexture2D>())
+		{
+			FIndexRecord Item;
+
+			if (!DescribeResource(*Asset, Item))
+			{
+				Pending.Remove(Path);
+				UE_LOG(LogAutoBlueprint, Warning, TEXT("%s %s"), *Path,
+					Ui(TEXT("Cannot index saved resource."), TEXT("无法登记已保存的资源。")));
+				return;
 			}
 
 			Pending.Add(Path, MoveTemp(Item));

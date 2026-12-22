@@ -4,6 +4,7 @@
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "EditorFramework/AssetImportData.h"
 #include "Engine/Font.h"
+#include "Assets/ResourceType.h"
 #include "Engine/Texture2D.h"
 #include "Factories/TextureFactory.h"
 #include "HAL/FileManager.h"
@@ -63,7 +64,7 @@ namespace AutoBlueprint
 
 	void FResolvedResources::AddReferencedObjects(FReferenceCollector& Collector)
 	{
-		for (TPair<FString, UTexture2D*>& Item : Textures)
+		for (TPair<FString, UObject*>& Item : Assets)
 		{
 			Collector.AddReferencedObject(Item.Value);
 		}
@@ -78,9 +79,14 @@ namespace AutoBlueprint
 		return TEXT("AutoBlueprint::FResolvedResources");
 	}
 
+	UObject* FResolvedResources::GetAsset(const FString& Alias) const
+	{
+		return Assets.FindRef(Alias);
+	}
+
 	UTexture2D* FResolvedResources::GetTexture(const FString& Alias) const
 	{
-		return Textures.FindChecked(Alias);
+		return CastChecked<UTexture2D>(Assets.FindChecked(Alias));
 	}
 
 	UFont* FResolvedResources::GetFont(const FString& Path) const
@@ -95,9 +101,26 @@ namespace AutoBlueprint
 			FAutoBlueprintResourceResult& Item = Result.Resources.AddDefaulted_GetRef();
 
 			Item.Alias = Resource.Alias;
+			Item.AssetType = Resource.AssetType;
 			Item.SourceFile = Resource.SourceFile;
 			Item.TargetAssetPath = Resource.ObjectPath.IsEmpty()
 				? Resource.PackagePath + TEXT(".") + FPackageName::GetLongPackageAssetName(Resource.PackagePath) : Resource.ObjectPath;
+		}
+
+		TMap<FString, FString> ExpectedTypes;
+
+		for (const FAutoBlueprintResourceResult& Item : Result.Resources)
+		{
+			const FString* Previous = ExpectedTypes.Find(Item.TargetAssetPath);
+
+			if (Previous && *Previous != Item.AssetType)
+			{
+				ResourceResolution::Error(Result.Diagnostics, Item.TargetAssetPath, TEXT("INVALID_RESOURCE_TYPE"),
+					TEXT("Aliases for the same asset require incompatible resource types."));
+				return false;
+			}
+
+			ExpectedTypes.Add(Item.TargetAssetPath, Item.AssetType);
 		}
 
 		if (!LoadFonts(Layout.Root, Result.Diagnostics))
@@ -105,29 +128,52 @@ namespace AutoBlueprint
 			return false;
 		}
 
+		// Resolve every existing dependency before the first import, including shared aliases.
+		TMap<FString, UObject*> Loaded;
+
 		for (int32 Index = 0; Index < Layout.Resources.Num(); ++Index)
 		{
 			const FLayoutResource& Resource = Layout.Resources[Index];
+
+			if (Resource.ObjectPath.IsEmpty())
+			{
+				continue;
+			}
+
+			FAutoBlueprintResourceResult& Item = Result.Resources[Index];
+			UObject*& Asset = Loaded.FindOrAdd(Resource.ObjectPath);
+
+			Item.bAttempted = true;
+
+			if (!Asset)
+			{
+				Asset = FSoftObjectPath(Resource.ObjectPath).TryLoad();
+			}
+
+			if (!Asset || Resource.AssetType.IsEmpty() || ResourceType(*Asset) != Resource.AssetType)
+			{
+				ResourceResolution::Error(Item.Diagnostics, Item.TargetAssetPath, TEXT("RESOURCE_RESOLVE_FAILED"),
+					TEXT("Cannot resolve the validated asset type."));
+				return false;
+			}
+
+			Assets.Add(Resource.Alias, Asset);
+			Item.bReused = true;
+			Item.bSuccess = true;
+		}
+
+		for (int32 Index = 0; Index < Layout.Resources.Num(); ++Index)
+		{
+			const FLayoutResource& Resource = Layout.Resources[Index];
+
+			if (!Resource.ObjectPath.IsEmpty())
+			{
+				continue;
+			}
+
 			FAutoBlueprintResourceResult& Item = Result.Resources[Index];
 
 			Item.bAttempted = true;
-			if (!Resource.ObjectPath.IsEmpty())
-			{
-				// reference an existing UTexture2D.
-				UTexture2D* Texture = Cast<UTexture2D>(FSoftObjectPath(Resource.ObjectPath).TryLoad());
-
-				if (!Texture)
-				{
-					ResourceResolution::Error(Item.Diagnostics, Item.TargetAssetPath, TEXT("RESOURCE_RESOLVE_FAILED"),
-						TEXT("The validated UTexture2D could not be loaded at build time."));
-					return false;
-				}
-
-				Textures.Add(Resource.Alias, Texture);
-				Item.bReused = true;
-				Item.bSuccess = true;
-				continue;
-			}
 
 			// import to ue become texture asset.
 			FString Full;
@@ -181,7 +227,7 @@ namespace AutoBlueprint
 				return false;
 			}
 
-			Textures.Add(Resource.Alias, Texture);
+			Assets.Add(Resource.Alias, Texture);
 			Item.bImported = true;
 
 			// The factory can return while an async texture build is still running. Finish
@@ -223,7 +269,7 @@ namespace AutoBlueprint
 			FString Code;
 			FString Message;
 
-			Item.bSaved = SaveCreatedAsset(*Textures.FindChecked(Item.Alias), Code, Message);
+			Item.bSaved = SaveCreatedAsset(*GetTexture(Item.Alias), Code, Message);
 			Item.bSuccess = Item.bSaved;
 			if (!Item.bSaved)
 			{

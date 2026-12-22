@@ -94,6 +94,83 @@ class QueryTests(unittest.TestCase):
         self.save()
         self.invoke(success=False)
 
+    def add_resource(self, folder, name, kind, **props):
+        self.root["version"] = 2
+        path = f"/Game/UI/{folder}/{name}.{name}"
+        entry = dict(name=name, object_path=path, type=kind, properties=props)
+        self.assets[path] = entry
+        self.save()
+        return entry
+
+    def table(self, folder):
+        relative = f"StringTables/UI/{folder}/ST_UI.json"
+        entry = self.add_resource(folder, "ST_UI", "StringTable", namespace="UI",
+                                  entries_file="UIBlueprintResources/" + relative)
+        file = self.file.parent / relative
+        file.parent.mkdir(parents=True)
+        table = dict(version=1, object_path=entry["object_path"],
+                     entries={"Confirm": "确认", "Accept": "确认", "confirm": "接受"})
+        file.write_text(json.dumps(table, ensure_ascii=False), encoding="utf-8")
+        return file, table
+
+    def test_v2_materials(self):
+        parent = self.add_resource("A", "M_Base", "Material", material_domain="UI")
+        child = self.add_resource("A", "MI_Test", "MaterialInstanceConstant",
+                                  material_domain="UI", parent=parent["object_path"])
+        surface = self.add_resource("B", "M_Surface", "Material", material_domain="Surface")
+        self.assertEqual(self.invoke("--material-domain", "UI"), [child, parent])
+        self.assertEqual(self.invoke("--material-domain", "Surface"), [surface])
+        self.assertEqual(len(self.invoke("--type", "Texture2D")), 3)
+        self.assertEqual(self.invoke("--type", "MaterialInstanceConstant"), [child])
+        child["properties"].pop("parent")
+        self.save()
+        self.invoke(success=False)
+
+    def test_tables(self):
+        first, a = self.table("A")
+        second, b = self.table("B")
+        before = first.read_bytes()
+        self.assertEqual(len(self.invoke("--type", "StringTable")), 2)
+        self.assertEqual(self.invoke("--text", "确认"),
+                         [dict(object_path=table["object_path"], key=key, text="确认")
+                          for table in (a, b) for key in ("Accept", "Confirm")])
+        self.assertEqual(len(self.invoke("--key", "Confirm", "--directory", "/Game/UI/A")), 1)
+        self.assertEqual(self.invoke("--key", "confirm", "--text", "确认"), [])
+        self.assertEqual(self.invoke("--text", "确"), [])
+        self.assertEqual(first.read_bytes(), before)
+        second.unlink()
+        self.invoke("--text", "确认", success=False)
+        self.assertEqual(len(self.invoke("--object-path", a["object_path"], "--key", "Confirm")), 1)
+        self.assertEqual(len(self.invoke("--hash", HASH)), 3)
+
+    def test_table_integrity(self):
+        file, table = self.table("A")
+        for data in (b"{", b'{"entries":{},"entries":{}}', b"\xff",
+                     json.dumps(dict(table, object_path="/Game/UI/ST.ST")).encode(),
+                     json.dumps(dict(table, entries={"Confirm": 1})).encode(),
+                     json.dumps(dict(table, version=2)).encode()):
+            file.write_bytes(data)
+            self.invoke("--key", "Confirm", success=False)
+        self.assets[table["object_path"]]["properties"]["entries_file"] = "../outside.json"
+        self.save()
+        self.invoke(success=False)
+
+    def test_old_version_rejects_new_kinds(self):
+        self.table("A")
+        self.root["version"] = 1
+        self.save()
+        self.invoke(success=False)
+
+    def test_external_table_link(self):
+        file, table = self.table("A")
+        outside = self.file.parent / "other.json"
+        file.rename(outside)
+        try:
+            file.symlink_to(outside)
+        except OSError:
+            self.skipTest("symlink creation not permitted")
+        self.invoke("--text", "确认", success=False)
+
     def test_standalone_script(self):
         copy = self.file.parent / SCRIPT.name
         copy.write_bytes(SCRIPT.read_bytes())
@@ -116,7 +193,7 @@ class QueryTests(unittest.TestCase):
         self.invoke(success=False)
 
     def test_invalid_index(self):
-        for raw in (b"{}", b"[", b"\xff", b'{"version":2,"assets":{}}',
+        for raw in (b"{}", b"[", b"\xff", b'{"version":3,"assets":{}}',
                     b'{"version":1,"version":1,"assets":{}}', b'{"version":true,"assets":{}}'):
             self.file.write_bytes(raw)
             self.invoke(success=False)

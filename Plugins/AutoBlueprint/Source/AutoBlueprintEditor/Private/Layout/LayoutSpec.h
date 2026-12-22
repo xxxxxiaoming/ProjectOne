@@ -31,6 +31,7 @@ namespace AutoBlueprint
 	};
 	struct FLayoutResource
 	{
+		FString AssetType = TEXT("Texture2D");
 		FString Alias;
 		FString ObjectPath;
 		FString SourceFile;

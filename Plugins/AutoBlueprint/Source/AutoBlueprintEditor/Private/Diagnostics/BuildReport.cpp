@@ -104,6 +104,7 @@ namespace AutoBlueprint
 		{
 			const TSharedRef<FJsonObject> Resource = MakeShared<FJsonObject>();
 
+			Resource->SetStringField(TEXT("asset_type"), Item.AssetType);
 			Resource->SetStringField(TEXT("alias"), Item.Alias);
 			Resource->SetStringField(TEXT("source_file"), Item.SourceFile);
 			Resource->SetStringField(TEXT("target_asset_path"), Item.TargetAssetPath);
