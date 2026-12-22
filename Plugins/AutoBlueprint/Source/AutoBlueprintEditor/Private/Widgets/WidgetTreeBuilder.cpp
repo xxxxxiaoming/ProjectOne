@@ -2,6 +2,7 @@
 
 #include "AutoBlueprintTypes.h"
 #include "Blueprint/WidgetTree.h"
+#include "Widgets/InstanceProperties/InstanceProperties.h"
 #include "Blueprint/UserWidget.h"
 #include "Components/PanelWidget.h"
 #include "Components/PanelSlot.h"
@@ -112,6 +113,13 @@ namespace AutoBlueprint
 			}
 
 			ApplyCommonWidgetProperties(*Widget, Node);
+
+			if (Type->Children == EChildPolicy::NamedSlots
+				&& !InstanceProperties::Apply(*CastChecked<UUserWidget>(Widget), Node, Resources, Diagnostics))
+			{
+				return nullptr;
+			}
+
 			if (Type->Children == EChildPolicy::DataDriven)
 			{
 				if (!ConfigureEntryWidgetTemplate(*Widget, Node))

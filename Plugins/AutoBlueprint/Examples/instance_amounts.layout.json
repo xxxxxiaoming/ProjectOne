@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "asset": {
+    "package_path": "/Game/UI/AutoBlueprintTests/Instances/WBP_Amounts"
+  },
+  "design": {
+    "width": 440,
+    "height": 200
+  },
+  "root": {
+    "type": "VerticalBox",
+    "name": "Amounts",
+    "is_variable": false,
+    "children": [
+      {
+        "type": "UserWidget",
+        "name": "DenomButton_1",
+        "is_variable": true,
+        "slot": {
+          "type": "VerticalBox"
+        },
+        "class_path": "/Game/UI/AutoBlueprintTests/Instances/WBP_DenomButton.WBP_DenomButton_C"
+      },
+      {
+        "type": "UserWidget",
+        "name": "DenomButton_5",
+        "is_variable": true,
+        "slot": {
+          "type": "VerticalBox"
+        },
+        "class_path": "/Game/UI/AutoBlueprintTests/Instances/WBP_DenomButton.WBP_DenomButton_C",
+        "instance_properties": {
+          "Amount": 5
+        }
+      },
+      {
+        "type": "UserWidget",
+        "name": "DenomButton_10",
+        "is_variable": true,
+        "slot": {
+          "type": "VerticalBox"
+        },
+        "class_path": "/Game/UI/AutoBlueprintTests/Instances/WBP_DenomButton.WBP_DenomButton_C",
+        "instance_properties": {
+          "Amount": 10
+        }
+      }
+    ]
+  }
+}

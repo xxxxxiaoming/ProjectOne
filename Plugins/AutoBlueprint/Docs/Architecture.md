@@ -544,3 +544,9 @@ Editor 模块中的 `Private/AssetIndex/` 独立观察 Texture2D、Widget Bluepr
 `ComponentMetadata` 负责可复用标记、描述和标签。布局仅提供后两者，编译成功后写入包内，整树回写和独立导出共用序列化。开发者手动标记的蓝图在索引中提供生成类、可用插槽和可编辑实例属性。预览在保存回调之外以 Designer 模式离屏绘制，失败时保留原图。索引和回写各自监听保存成功事件，均不主动再次保存蓝图。
 
 索引与布局回写界面通过 `AutoBlueprintText.h` 根据编辑器当前语言选取中文或英文。用户数据、布局字段和错误码独立于显示语言。
+
+## 复用组件的实例属性
+
+P9 的 UserWidget 节点通过可选的 `instance_properties` 设置该实例的项目属性。通用控件外观仍由 `properties` 管理。Lua 直接传递布局，C++ 在解析出当前组件类后、创建任何包之前校验每项输入。索引和生成共用 `Widgets/InstanceProperties/PropertyTypes`，索引供离线查找，缺失索引不会阻止合法布局的生成。
+
+`InstanceInput` 用相同的规则预检和写入父控件树中的模板。编译前按名称重新取属性，避免保存失效的反射指针。`InstanceOutput` 与具体组件类默认对象比较，仅导出差异。贴图和材质通过同一份路径到别名的映射去重。回写和独立导出共用逐项跳过记录，临时重建只允许记录中指定的控件属性无法还原。文件发布成功后才报告部分成功。详见[实例属性协议](WidgetInstanceProperties-Design.md)和[验收步骤](WidgetInstanceProperties-Validation.md)。

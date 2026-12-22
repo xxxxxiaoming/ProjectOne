@@ -81,9 +81,22 @@ def validate_widget(path, entry):
     for name, field in fields.items():
         if (not name or not isinstance(field, dict)
                 or not {"type", "declaring_class"} <= field.keys()
-                or not field.keys() <= {"type", "declaring_class", "category", "tooltip", "default_value"}
-                or not all(isinstance(s, str) for s in field.values())):
+                or not field.keys() <= {"type", "declaring_class", "category", "tooltip", "default_value",
+                                        "assignable", "enum_values"}
+                or not isinstance(field.get("assignable", False), bool)
+                or not all(isinstance(field[k], str) for k in field.keys() - {"assignable", "enum_values"})):
             raise ValueError(f"invalid property {name}: {path}")
+        if "enum_values" in field:
+            choices = field["enum_values"]
+            if not field.get("assignable") or not isinstance(choices, list):
+                raise ValueError(f"invalid enum {name}: {path}")
+            seen = set()
+            for item in choices:
+                if (not isinstance(item, dict) or set(item) != {"name", "display_name"}
+                        or not all(isinstance(s, str) for s in item.values())
+                        or not item["name"] or item["name"].casefold() in seen):
+                    raise ValueError(f"invalid enum value {name}: {path}")
+                seen.add(item["name"].casefold())
 
 
 DOMAINS = ("Surface", "DeferredDecal", "LightFunction", "Volume", "PostProcess", "UI", "RuntimeVirtualTexture")
@@ -196,6 +209,12 @@ def query(args):
                 or args.source is not None and props.get("source_file") != args.source
                 or args.hash is not None and props.get("source_hash", "").lower() != args.hash):
             continue
+        if args.assignable:
+            field = props["exposed_properties"][args.property]
+            if "assignable" not in field:
+                raise ValueError(f"{path}.{args.property}: rebuild the index or save the widget to refresh capabilities")
+            if not field["assignable"]:
+                continue
         if args.key is not None or args.text is not None:
             if entry["type"] == "StringTable":
                 result.extend(matching_entries(args, entry))
@@ -222,7 +241,10 @@ def main():
     parser.add_argument("--material-domain", choices=DOMAINS)
     parser.add_argument("--key", help="exact string table key")
     parser.add_argument("--text", help="exact source text across string tables")
+    parser.add_argument("--assignable", action="store_true", help="require an assignable --property")
     args = parser.parse_args()
+    if args.assignable and not args.property:
+        parser.error("--assignable requires --property")
     try:
         data = json.dumps(query(args), ensure_ascii=False, indent=2, sort_keys=True)
         sys.stdout.buffer.write((data + "\n").encode("utf-8"))

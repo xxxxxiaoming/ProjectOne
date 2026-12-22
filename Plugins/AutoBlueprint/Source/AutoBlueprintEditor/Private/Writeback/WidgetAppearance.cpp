@@ -18,9 +18,26 @@
 
 namespace AutoBlueprint::LayoutTemplate
 {
-	FTextureReferences::FTextureReferences()
+	FResourceReferences::FResourceReferences()
 		: Resources(MakeShared<FJsonObject>())
 	{
+	}
+
+	FString FResourceReferences::Reference(const FString& Path, const FString& Type)
+	{
+		FString& Alias = Aliases.FindOrAdd(Path);
+
+		if (Alias.IsEmpty())
+		{
+			const auto Resource = MakeShared<FJsonObject>();
+			const TCHAR* Prefix = Type == TEXT("Texture2D") ? TEXT("texture") : TEXT("material");
+
+			Alias = FString::Printf(TEXT("%s_%d"), Prefix, Aliases.Num());
+			Resource->SetStringField(TEXT("object_path"), Path);
+			Resources->SetObjectField(Alias, Resource);
+		}
+
+		return Alias;
 	}
 
 	void ColorField(FJsonObject& Props, const TCHAR* Name, FLinearColor Value)
@@ -30,7 +47,7 @@ namespace AutoBlueprint::LayoutTemplate
 	}
 
 	bool WriteBrush(FJsonObject& Props, const TCHAR* Field, const FSlateBrush& Brush,
-		const FSlateBrush& Default, FTextureReferences& Textures, FString& Error)
+		const FSlateBrush& Default, FResourceReferences& References, FString& Error)
 	{
 		if (Brush == Default)
 		{
@@ -53,18 +70,7 @@ namespace AutoBlueprint::LayoutTemplate
 			return false;
 		}
 
-		const FString Path = Texture->GetPathName();
-		FString& Alias = Textures.Aliases.FindOrAdd(Path);
-
-		if (Alias.IsEmpty())
-		{
-			const TSharedRef<FJsonObject> Resource = MakeShared<FJsonObject>();
-
-			Alias = FString::Printf(TEXT("texture_%d"), Textures.Aliases.Num());
-			Resource->SetStringField(TEXT("object_path"), Path);
-			Textures.Resources->SetObjectField(Alias, Resource);
-		}
-
+		const FString Alias = References.Reference(Texture->GetPathName(), TEXT("Texture2D"));
 		const TSharedRef<FJsonObject> Value = MakeShared<FJsonObject>();
 		const FMargin& M = Brush.Margin;
 
@@ -180,7 +186,7 @@ namespace AutoBlueprint::LayoutTemplate
 
 	// layout-irrelevant properties
 	bool WriteWidgetPropertiesToJson(FJsonObject& Node, FJsonObject& Props, UWidget& Widget,
-		FTextureReferences& Textures, FString& Error)
+		FResourceReferences& References, FString& Error)
 	{
 		if (const UTextBlock* Text = Cast<UTextBlock>(&Widget))
 		{
@@ -189,13 +195,13 @@ namespace AutoBlueprint::LayoutTemplate
 
 		if (const UImage* Image = Cast<UImage>(&Widget))
 		{
-			return WriteBrush(Props, TEXT("brush"), Image->GetBrush(), GetDefault<UImage>()->GetBrush(), Textures, Error);
+			return WriteBrush(Props, TEXT("brush"), Image->GetBrush(), GetDefault<UImage>()->GetBrush(), References, Error);
 		}
 
 		if (const UBorder* Border = Cast<UBorder>(&Widget))
 		{
 			ColorField(Props, TEXT("content_color"), Border->GetContentColorAndOpacity());
-			return WriteBrush(Props, TEXT("brush"), Border->Background, GetDefault<UBorder>()->Background, Textures, Error);
+			return WriteBrush(Props, TEXT("brush"), Border->Background, GetDefault<UBorder>()->Background, References, Error);
 		}
 
 		if (const UButton* Button = Cast<UButton>(&Widget))
@@ -205,10 +211,10 @@ namespace AutoBlueprint::LayoutTemplate
 			const TSharedRef<FJsonObject> States = MakeShared<FJsonObject>();
 
 			Props.SetBoolField(TEXT("is_focusable"), Button->GetIsFocusable());
-			if (!WriteBrush(*States, TEXT("normal"), Style.Normal, Default.Normal, Textures, Error)
-				|| !WriteBrush(*States, TEXT("hovered"), Style.Hovered, Default.Hovered, Textures, Error)
-				|| !WriteBrush(*States, TEXT("pressed"), Style.Pressed, Default.Pressed, Textures, Error)
-				|| !WriteBrush(*States, TEXT("disabled"), Style.Disabled, Default.Disabled, Textures, Error))
+			if (!WriteBrush(*States, TEXT("normal"), Style.Normal, Default.Normal, References, Error)
+				|| !WriteBrush(*States, TEXT("hovered"), Style.Hovered, Default.Hovered, References, Error)
+				|| !WriteBrush(*States, TEXT("pressed"), Style.Pressed, Default.Pressed, References, Error)
+				|| !WriteBrush(*States, TEXT("disabled"), Style.Disabled, Default.Disabled, References, Error))
 			{
 				return false;
 			}

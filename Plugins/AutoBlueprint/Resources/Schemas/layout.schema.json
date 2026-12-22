@@ -2779,6 +2779,31 @@
           "maxItems": 1024,
           "default": []
         },
+        "instance_properties": {
+          "type": "object",
+          "additionalProperties": {
+            "oneOf": [
+              { "type": "boolean" },
+              { "type": "number" },
+              { "type": "string" },
+              { "type": "null" },
+              {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 4,
+                "items": { "type": "number" }
+              },
+              {
+                "type": "object",
+                "required": ["resource"],
+                "properties": {
+                  "resource": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$" }
+                },
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
         "class_path": {
           "type": "string",
           "minLength": 1,

@@ -16,6 +16,7 @@
 #include "UObject/Package.h"
 #include "UObject/TextProperty.h"
 #include "UObject/UnrealType.h"
+#include "Widgets/InstanceProperties/InstanceProperties.h"
 #include "WidgetBlueprint.h"
 #include "Writeback/LayoutExport.h"
 
@@ -60,6 +61,38 @@ namespace AutoBlueprint::AssetIndex
 
 		for (const auto& Field : Property->Values)
 		{
+			if (Field.Key == TEXT("assignable") && Field.Value->Type == EJson::Boolean)
+			{
+				continue;
+			}
+
+			if (Field.Key == TEXT("enum_values") && Field.Value->Type == EJson::Array
+				&& Property->HasTypedField<EJson::Boolean>(TEXT("assignable")) && Property->GetBoolField(TEXT("assignable")))
+			{
+				TSet<FString> Names;
+
+				for (const auto& Choice : Field.Value->AsArray())
+				{
+					if (Choice->Type != EJson::Object || Choice->AsObject()->Values.Num() != 2
+						|| !Choice->AsObject()->HasTypedField<EJson::String>(TEXT("name"))
+						|| !Choice->AsObject()->HasTypedField<EJson::String>(TEXT("display_name")))
+					{
+						return false;
+					}
+
+					const FString Name = Choice->AsObject()->GetStringField(TEXT("name"));
+
+					if (Name.IsEmpty() || Names.Contains(Name))
+					{
+						return false;
+					}
+
+					Names.Add(Name);
+				}
+
+				continue;
+			}
+
 			if (Field.Value->Type != EJson::String || (Field.Key != TEXT("type") && Field.Key != TEXT("declaring_class")
 				&& Field.Key != TEXT("category") && Field.Key != TEXT("tooltip") && Field.Key != TEXT("default_value")))
 			{
@@ -160,22 +193,6 @@ namespace AutoBlueprint::AssetIndex
 		return Count == Props.Values.Num();
 	}
 
-	static bool IsProjectClass(const UClass& Owner)
-	{
-		const FString Package = Owner.GetOutermost()->GetName();
-
-		if (!Owner.HasAnyClassFlags(CLASS_Native))
-		{
-			return Package.StartsWith(TEXT("/Game/"));
-		}
-
-		const FName Module(*FPackageName::GetShortName(Package));
-		const FString Binary = FModuleManager::Get().GetModuleFilename(Module);
-
-		return !Binary.IsEmpty() && FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(Binary),
-			FPaths::ConvertRelativePathToFull(FPaths::ProjectDir()));
-	}
-
 	static TSharedRef<FJsonObject> CollectExposedProperties(UUserWidget& Defaults)
 	{
 		const auto Fields = MakeShared<FJsonObject>();
@@ -185,18 +202,7 @@ namespace AutoBlueprint::AssetIndex
 			const FProperty& Property = **It;
 			const UClass* Owner = Property.GetOwnerClass();
 
-			if (!Owner || !Property.HasAnyPropertyFlags(CPF_Edit)
-				|| Property.HasAnyPropertyFlags(CPF_DisableEditOnInstance | CPF_EditConst | CPF_BlueprintReadOnly
-					| CPF_Transient | CPF_Deprecated | CPF_EditorOnly | CPF_InstancedReference)
-				|| Property.HasMetaData(TEXT("BindWidget")) || Property.HasMetaData(TEXT("BindWidgetOptional"))
-				|| !IsProjectClass(*Owner))
-			{
-				continue;
-			}
-
-			const FObjectPropertyBase* Object = CastField<FObjectPropertyBase>(&Property);
-
-			if (Object && Object->PropertyClass->IsChildOf(UWidget::StaticClass()))
+			if (!InstanceProperties::IsExposed(Property))
 			{
 				continue;
 			}
@@ -206,6 +212,7 @@ namespace AutoBlueprint::AssetIndex
 
 			const FString Type = Property.GetCPPType(&Extended);
 
+			InstanceProperties::Describe(Property, *Field);
 			Field->SetStringField(TEXT("type"), Type + Extended);
 			Field->SetStringField(TEXT("declaring_class"), Owner->GetPathName());
 			Field->SetStringField(TEXT("category"), Property.GetMetaData(TEXT("Category")));

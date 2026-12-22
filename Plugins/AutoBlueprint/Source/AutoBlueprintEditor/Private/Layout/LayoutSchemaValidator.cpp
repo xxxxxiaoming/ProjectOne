@@ -176,6 +176,7 @@ namespace
 
 			const bool bType = (Type == TEXT("object") && V->Type == EJson::Object)
 				|| (Type == TEXT("array") && V->Type == EJson::Array) || (Type == TEXT("string") && V->Type == EJson::String)
+				|| (Type == TEXT("null") && V->Type == EJson::Null)
 				|| (Type == TEXT("boolean") && V->Type == EJson::Boolean)
 				|| ((Type == TEXT("number") || Type == TEXT("integer")) && V->Type == EJson::Number);
 

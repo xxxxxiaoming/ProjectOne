@@ -54,7 +54,7 @@ namespace AutoBlueprint::Fidelity
 		return Field.GetName();
 	}
 
-	bool Compare(const UObject& Source, const UObject& Copy, const FString& Path, FString& Error)
+	bool Compare(const UObject& Source, const UObject& Copy, const FString& Path, FString& Error, const FInstanceReport& Report)
 	{
 		if (Source.GetClass() != Copy.GetClass())
 		{
@@ -67,6 +67,7 @@ namespace AutoBlueprint::Fidelity
 			const FName Name = It->GetFName();
 
 			if (!It->HasAnyPropertyFlags(CPF_Edit) || It->HasAnyPropertyFlags(CPF_Transient | CPF_Deprecated)
+				|| (Source.IsA<UUserWidget>() && Report.IsSkipped(Source.GetFName(), Name))
 				|| Name == TEXT("Slot") || IsInactive(Source, Name))
 			{
 				continue;
@@ -104,7 +105,7 @@ namespace AutoBlueprint::Fidelity
 		return Panel ? Panel->GetChildAt(Index) : nullptr;
 	}
 
-	bool CompareNode(UWidget* Source, UWidget* Copy, const FLayoutNode& Node, const FString& Path, FString& Error)
+	bool CompareNode(UWidget* Source, UWidget* Copy, const FLayoutNode& Node, const FString& Path, FString& Error, const FInstanceReport& Report)
 	{
 		if (!Source || !Copy || Source->GetFName() != Copy->GetFName() || Source->bIsVariable != Copy->bIsVariable)
 		{
@@ -112,7 +113,7 @@ namespace AutoBlueprint::Fidelity
 			return false;
 		}
 
-		if (!Compare(*Source, *Copy, Path, Error))
+		if (!Compare(*Source, *Copy, Path, Error, Report))
 		{
 			return false;
 		}
@@ -123,7 +124,7 @@ namespace AutoBlueprint::Fidelity
 			return false;
 		}
 
-		if (Source->Slot && !Compare(*Source->Slot, *Copy->Slot, Path + TEXT(".Slot"), Error))
+		if (Source->Slot && !Compare(*Source->Slot, *Copy->Slot, Path + TEXT(".Slot"), Error, Report))
 		{
 			return false;
 		}
@@ -133,7 +134,7 @@ namespace AutoBlueprint::Fidelity
 			const FLayoutNode& Child = Node.Children[Index];
 
 			if (!CompareNode(ChildAt(*Source, Child, Index), ChildAt(*Copy, Child, Index), Child,
-				Path + TEXT("/") + Child.Name.ToString(), Error))
+				Path + TEXT("/") + Child.Name.ToString(), Error, Report))
 			{
 				return false;
 			}
@@ -143,7 +144,7 @@ namespace AutoBlueprint::Fidelity
 	}
 }
 
-bool AutoBlueprint::VerifyLayoutFidelity(UWidget& Source, const FLayoutSpec& Layout, FString& Error)
+bool AutoBlueprint::VerifyLayoutFidelity(UWidget& Source, const FLayoutSpec& Layout, FString& Error, const FInstanceReport& Report)
 {
 	FResolvedResources Resources;
 	FAutoBlueprintGenerationResult Result;
@@ -166,5 +167,5 @@ bool AutoBlueprint::VerifyLayoutFidelity(UWidget& Source, const FLayoutSpec& Lay
 		return false;
 	}
 
-	return Fidelity::CompareNode(&Source, Tree->RootWidget, Layout.Root, Source.GetName(), Error);
+	return Fidelity::CompareNode(&Source, Tree->RootWidget, Layout.Root, Source.GetName(), Error, Report);
 }

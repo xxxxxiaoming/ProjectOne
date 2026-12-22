@@ -101,8 +101,8 @@ namespace AutoBlueprint
 			}
 
 			const FString Prompt = FText::Format(UiText(
-				TEXT("{0} saved. Overwrite this layout JSON?\n\n{1}\n\nYes replaces the entire widget tree, texture references (object_path), description and tags.\nNo keeps the JSON unchanged."),
-				TEXT("{0} 已保存。是否覆盖这份布局 JSON？\n\n{1}\n\n是：用当前蓝图替换整棵控件树、贴图引用（object_path）、描述和标签。\n否：仅保存蓝图。")),
+				TEXT("{0} saved. Overwrite this layout JSON?\n\n{1}\n\nYes replaces the entire widget tree, instance overrides, asset references (object_path), description and tags.\nNo keeps the JSON unchanged."),
+				TEXT("{0} 已保存。是否覆盖这份布局 JSON？\n\n{1}\n\n是：用当前蓝图替换整棵控件树、实例属性、资源引用（object_path）、描述和标签。\n否：仅保存蓝图。")),
 				FText::FromString(Blueprint->GetName()), FText::FromString(Item.Relative)).ToString();
 
 			if (FMessageDialog::Open(EAppMsgType::YesNo, EAppReturnType::No, FText::FromString(Prompt)) != EAppReturnType::Yes)
@@ -111,15 +111,16 @@ namespace AutoBlueprint
 			}
 
 			FString Error;
+			FInstanceReport Report;
 
 			Blueprint = Item.Blueprint.Get();
-			if (!Blueprint || !OverwriteBoundLayout(*Blueprint, Item.Relative, Error))
+			if (!Blueprint || !OverwriteBoundLayout(*Blueprint, Item.Relative, Error, &Report))
 			{
 				FMessageDialog::Open(EAppMsgType::Ok, FText::FromString(Ui(TEXT("Blueprint saved. JSON unchanged.\n"), TEXT("蓝图已保存；JSON 未更新。\n")) + Item.Relative + TEXT("\n") + Error));
 			}
-			else
+			else if (!Report.Warnings.IsEmpty())
 			{
-				UE_LOG(LogAutoBlueprint, Log, TEXT("Updated layout: %s"), *Item.Relative);
+				FMessageDialog::Open(EAppMsgType::Ok, FText::FromString(Report.Summary(Item.Relative)));
 			}
 		}
 

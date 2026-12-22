@@ -5,7 +5,7 @@
 namespace AutoBlueprint
 {
 	// Validated property values retain their protocol type, without exposing JSON to builders.
-	enum class ELayoutValueKind : uint8 { String, Number, Boolean, Array, Object };
+	enum class ELayoutValueKind : uint8 { String, Number, Boolean, Array, Object, Null };
 	struct FLayoutValue
 	{
 		ELayoutValueKind Kind = ELayoutValueKind::Object;
@@ -26,6 +26,7 @@ namespace AutoBlueprint
 		TStrongObjectPtr<UClass> ReferencedClass;
 		FString SlotType;
 		FLayoutValue Slot;
+		FLayoutValue InstanceProperties;
 		FLayoutValue Properties;
 		TArray<FLayoutNode> Children;
 	};

@@ -245,7 +245,13 @@ namespace AutoBlueprint::LayoutTemplate
 
 	struct FTreeWriter
 	{
-		FTextureReferences Textures;
+		explicit FTreeWriter(FInstanceReport& InReport)
+			: Output(InReport)
+		{
+		}
+
+		FInstanceReport& Output;
+		FResourceReferences References;
 		int32 Count = 0;
 		FString Error;
 
@@ -274,7 +280,7 @@ namespace AutoBlueprint::LayoutTemplate
 			const FObject Props = MakeShared<FJsonObject>();
 
 			LayoutProperties(*Props, *Widget);
-			if (!WriteWidgetPropertiesToJson(Node, *Props, *Widget, Textures, Error))
+			if (!WriteWidgetPropertiesToJson(Node, *Props, *Widget, References, Error))
 			{
 				Error = Path + Ui(TEXT(" - "), TEXT("：")) + Error;
 				return false;
@@ -315,6 +321,12 @@ namespace AutoBlueprint::LayoutTemplate
 				TArray<FName> Slots;
 
 				Node.SetStringField(TEXT("class_path"), Host->GetClass()->GetPathName());
+
+				if (!InstanceProperties::Write(*Host, Node, References, Output, Error))
+				{
+					return false;
+				}
+
 				Host->GetSlotNames(Slots);
 				for (FName Name : Slots)
 				{
@@ -346,9 +358,9 @@ namespace AutoBlueprint::LayoutTemplate
 		}
 	};
 
-	bool ExportTree(FJsonObject& Document, UWidget* Root, FString& Error)
+	bool ExportTree(FJsonObject& Document, UWidget* Root, FString& Error, FInstanceReport& Report)
 	{
-		FTreeWriter Writer;
+		FTreeWriter Writer(Report);
 		const FObject Node = MakeShared<FJsonObject>();
 
 		if (!Writer.WriteNode(Root, *Node, GetNameSafe(Root), 1))
@@ -358,7 +370,7 @@ namespace AutoBlueprint::LayoutTemplate
 		}
 
 		Document.SetObjectField(TEXT("root"), Node);
-		Document.SetObjectField(TEXT("resources"), Writer.Textures.Resources);
+		Document.SetObjectField(TEXT("resources"), Writer.References.Resources);
 		return true;
 	}
 }

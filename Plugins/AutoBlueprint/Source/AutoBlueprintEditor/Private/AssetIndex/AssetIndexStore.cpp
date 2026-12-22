@@ -243,7 +243,7 @@ namespace AutoBlueprint::AssetIndex
 				Objects.Add(Token == EJsonNotation::ObjectStart);
 				Keys.AddDefaulted();
 
-				if (Keys.Num() > 6)
+				if (Keys.Num() > 8)
 				{
 					return false;
 				}

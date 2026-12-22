@@ -95,6 +95,7 @@ namespace AutoBlueprint::ExportMenu
 			const FString Relative = TEXT("UIBlueprintLayouts/") + File->GetText().ToString().TrimStartAndEnd();
 			const FString Target = Package->GetText().ToString().TrimStartAndEnd();
 			FVector2D Manual = FVector2D::ZeroVector;
+			FInstanceReport Report;
 			FString Failure;
 
 			if (!bCustom && (!FDefaultValueHelper::ParseDouble(Width->GetText().ToString(), Manual.X)
@@ -104,14 +105,18 @@ namespace AutoBlueprint::ExportMenu
 				return FReply::Handled();
 			}
 
-			if (!WeakSource.IsValid() || !ExportNewLayout(*WeakSource.Get(), Relative, Target, Manual, Failure))
+			if (!WeakSource.IsValid() || !ExportNewLayout(*WeakSource.Get(), Relative, Target, Manual, Failure, &Report))
 			{
 				Feedback->SetText(FText::FromString(Failure.IsEmpty() ? FString(Ui(TEXT("The source Blueprint is no longer available."), TEXT("源蓝图已失效。"))) : Failure));
 				return FReply::Handled();
 			}
 
-			UE_LOG(LogAutoBlueprint, Log, TEXT("Exported %s to %s (target %s)"), *WeakSource->GetPathName(), *Relative, *Target);
-			FMessageDialog::Open(EAppMsgType::Ok, FText::FromString(Ui(TEXT("Created "), TEXT("已创建 ")) + Relative + Ui(TEXT("\nThe source Blueprint association is unchanged."), TEXT("\n源蓝图的关联未改变。"))));
+			const FString Message = Report.Warnings.IsEmpty()
+				? Ui(TEXT("Created "), TEXT("已创建 ")) + Relative
+				: Report.Summary(Relative);
+
+			FMessageDialog::Open(EAppMsgType::Ok, FText::FromString(Message
+				+ Ui(TEXT("\nThe source Blueprint association is unchanged."), TEXT("\n源蓝图的关联未改变。"))));
 			return Close();
 		};
 

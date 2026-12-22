@@ -1,6 +1,6 @@
 # Widget Instance Properties 验收
 
-配套[实现方案](WidgetInstanceProperties-Design.md)和[开发计划](WidgetInstanceProperties-Plan.md)。验收状态以第 5 节为准。第一阶段只扩展资源索引和解析，现有 Image 等控件的贴图字段仍只接受 Texture2D。
+配套[实现方案](WidgetInstanceProperties-Design.md)和[开发计划](WidgetInstanceProperties-Plan.md)。验收状态以第 5 节为准。第一阶段见第 1 至 4 节，第二阶段见第 1 节及第 4.1、4.2 节。原生 Image 等控件的贴图字段仍只接受 Texture2D。
 
 ## 1. 离线回归
 
@@ -68,6 +68,51 @@ python -X utf8 $query --directory /Game/UI/IndexCheck/ --key Confirm --text 确�
 
 结束后仅移除本次测试创建的资产和明细，恢复测试前的索引和目录配置，核对 Git 差异。
 
+### 4.1 第二阶段 · 编译和自动化
+
+重新编译 ProjectOneEditor，包含项目模块新增的示例父类。运行第 1 节全部脚本，再在普通 D3D12 编辑器中逐组运行以下命令。
+
+```text
+Automation RunTests AutoBlueprint.InstanceProperties
+Automation RunTests AutoBlueprint.InstanceResources
+Automation RunTests AutoBlueprint.AssetIndex
+Automation RunTests AutoBlueprint.P9
+Automation RunTests AutoBlueprint.LayoutWriteback
+Automation RunTests AutoBlueprint.P4
+Automation RunTests AutoBlueprint.P6
+```
+
+- `Preflight` 创建测试组件，检查属性发现、枚举、int64 边界、重复字段、只读属性、聚合值临时重建。将合法 PNG 引用给材质属性，验证导入前拒绝，没有纹理包或父蓝图。
+- `RoundTrip` 编译保存并卸载父蓝图，重载并实例化，检查模板、显示文字和默认值。导出仅保留两处金额覆盖。然后修改不支持的数组，验证独立导出和关联回写各报告一个跳过项，并用结果重新生成。两次操作预期各有一条 `INSTANCE_PROPERTY_SKIPPED` 警告。
+- 自动化创建的蓝图位于 `/Game/UI/AutoBlueprintTests/P11_<GUID>/`，不进共享索引。比较前后共享设置与索引，结束后在 Content Browser 仅移除本轮目录。
+
+### 4.2 第二阶段 · 三个按钮共用一个蓝图
+
+1. 在测试工作区创建 Widget Blueprint，选父类 `InstanceAmountExample`，保存到 `/Game/UI/AutoBlueprintTests/Instances/WBP_DenomButton`。添加 Button，子控件为名叫 `AmountLabel` 的 TextBlock。示例父类在 NativePreConstruct 显示 Amount，初始值 1。编译保存，标记为可复用并再保存。确保目录在索引范围内。
+2. 在项目根目录查询。Amount 应可赋值，声明类为 `/Script/ProjectOne.InstanceAmountExample`。ClickSounds、TargetWidget 为 false，内部成员和 ReadOnlyAmount 不应出现。AmountStyle 只列 Normal 和 Emphasis。旧索引缺少 assignable 时，重新保存组件或确认重建后再查。
+
+```powershell
+python -X utf8 Plugins/AutoBlueprint/Scripts/Tools/query_asset_index.py --reusable --property Amount --assignable
+```
+
+3. 将 `Plugins/AutoBlueprint/Examples/instance_amounts.layout.json` 复制到项目 `UIBlueprintLayouts/`，确保目标 WBP_Amounts 尚不存在。在 Output Log 执行 Lua 入口。
+
+```text
+AutoBlueprint.GenerateFromFile UIBlueprintLayouts/instance_amounts.layout.json
+```
+
+4. 重启后在 Designer 和 PIE 中核对三个实例显示 1、5、10，检查按钮原资产仍为 1。检查现有 P9 两页、Named Slot、无实例配置和空对象仍正常。将第二个实例改为 8，保存选否，JSON 不变。再改为 9，保存选是，JSON 仅保留 9、10 两项。修改组件默认值为 2 后用新包路径重新生成，应显示 2、9、10。
+5. 将组件默认 AmountIcon 设为已保存贴图。用新的目标名测试省略、null、资源别名三种输入，分别继承、清空、指定图片。检查回写保留 null。同图用于原生 Image 和组件时 resources 中仅一条。AmountMaterial 可复用 Surface 或 UI 材质及实例，错用纹理必须失败。再用 Blueprint Enum 核对索引内的 name 可用于赋值，显示名别称不能代替内部名。
+6. 在关联页面同时修改 Amount 和 ClickSounds，确认回写后仅弹一次汇总，Amount 正常写入，ClickSounds 需重新生成后手动补回。在未关联副本通过「导出布局 JSON」复验。日志须列出蓝图、控件、字段、类型、原因和计数。改回默认数组应无警告。中英文各检查一次。
+7. 同时加入不支持的 ProgressBar 或将 JSON 设为只读，确认整体失败，无部分成功提示。原 JSON 字节不变，独立导出失败不产生文件。复测首次绑定及跨包保护。恢复测试配置、只读状态和索引备份，仅清理此次新增的文件与资产。
+
+| 诊断码 | 含义 |
+| --- | --- |
+| UNKNOWN_INSTANCE_PROPERTY | 属性不存在或大小写不匹配 |
+| UNASSIGNABLE_INSTANCE_PROPERTY | 无实例编辑权限或类型尚不支持 |
+| INVALID_INSTANCE_VALUE | 数值、枚举、资源引用或字段类型不合法 |
+| INSTANCE_PROPERTY_SKIPPED | 文件已写入，所列不支持的实例差异需手动恢复 |
+
 ## 5. 检查记录与本地验收
 
 ### 第一阶段 · 资源索引与管理
@@ -79,3 +124,14 @@ python -X utf8 $query --directory /Game/UI/IndexCheck/ --key Confirm --text 确�
 | 索引升级、增量保存与重建 | ✅ | 编辑器启动和取消预览均保留 v1。确认重建和首次正常保存各自将 v1 升级至 v2，保留 2 条贴图记录的 MD5 和 1 条蓝图记录。核对 UI、Surface 材质、实例直接父级和继承域、排除目录，以及两张同名表各自的明细路径。 |
 | 离线查询与源文更新 | ✅ | 重启后查询得到 3 个 UI 域资产、1 个 Surface 实例、4 条同文候选及 2 条 Confirm 候选，无匹配返回空数组。修改 A 表 Confirm 仅更新 A 表明细。切换中英文并重建，源文和索引均保持原样。 |
 | 写入保护、恢复与清理 | ✅ | 缺失明细可取消或重建恢复。身份错配和损坏 JSON 均拒绝覆写。外部修改索引、明细或目录设置后，旧确认失效并刷新预览。部分写入失败时提示已写和失败路径，主索引保持原样，解除限制后重建补齐。明细只读时资产仍保存，日志记录失败路径。移动后新路径已登记，取消清理保留旧记录，勾选确认后只移除旧记录。资产和明细文件保留，日志列出保留的旧明细。 |
+
+### 第二阶段 · 实例属性核心
+
+| 检查项 | 状态 | 结果 |
+| --- | --- | --- |
+| 离线回归 | ✅ | 云端 8 个 Lua 和 6 个 Python 脚本通过，含 13 项索引测试和 45 项 P2 Schema 检查 |
+| UE 编译及自动化 | 待本地验证 | 第 4.1 节，记录新增测试及各回归组结果 |
+| 索引与严格预检 | 待本地验证 | 属性、枚举、非法输入和导入前拒绝 |
+| 生成、重载及显示 | 待本地验证 | 三个实例、默认值继承、实际显示、Lua 入口及 P9 兼容 |
+| 资源与回写 | 待本地验证 | 资源别名、null、跨节点去重、保存选否与重新生成 |
+| 部分成功与失败保护 | 待本地验证 | 两个导出入口、单次汇总、双语日志、整体失败保护 |

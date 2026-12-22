@@ -1,5 +1,6 @@
 #include "Writeback/LayoutExport.h"
 
+#include "AutoBlueprintLog.h"
 #include "AutoBlueprintText.h"
 #include "AutoBlueprintEditorContext.h"
 #include "Blueprint/UserWidget.h"
@@ -104,11 +105,24 @@ FVector2D AutoBlueprint::CustomLayoutSize(const UWidgetBlueprint& Blueprint)
 }
 
 bool AutoBlueprint::ExportNewLayout(UWidgetBlueprint& Blueprint, const FString& Relative, const FString& TargetPackage,
-	FVector2D FallbackSize, FString& Error)
+	FVector2D FallbackSize, FString& Error, FInstanceReport* Published)
 {
 	FString Code;
 
 	Error.Reset();
+	if (Published)
+	{
+		*Published = FInstanceReport();
+	}
+
+	ON_SCOPE_EXIT
+	{
+		if (!Error.IsEmpty())
+		{
+			UE_LOG(LogAutoBlueprint, Warning, TEXT("LAYOUT_EXPORT_FAILED %s %s %s"), *Blueprint.GetPathName(), *Relative, *Error);
+		}
+	};
+
 	if (!CheckEditorContext(Code, Error))
 	{
 		Error = Ui(TEXT("Stop PIE or simulation and wait for the editor to be idle before exporting."), TEXT("请停止运行或模拟，等待编辑器空闲后再导出。"));
@@ -163,6 +177,20 @@ bool AutoBlueprint::ExportNewLayout(UWidgetBlueprint& Blueprint, const FString& 
 	Document->SetObjectField(TEXT("asset"), Asset);
 	Document->SetObjectField(TEXT("design"), Design);
 
-	return WritebackFile::BuildCandidate(Blueprint, Document, WritebackFile::ETarget::CreateOnly, Candidate, Error)
-		&& LayoutExport::CreateFileOnly(Full, Candidate, Error);
+	FInstanceReport Report;
+
+	if (!WritebackFile::BuildCandidate(Blueprint, Document, WritebackFile::ETarget::CreateOnly, Candidate, Error, Report)
+		|| !LayoutExport::CreateFileOnly(Full, Candidate, Error))
+	{
+		return false;
+	}
+
+	Report.Published(Blueprint.GetPathName(), Relative);
+
+	if (Published)
+	{
+		*Published = MoveTemp(Report);
+	}
+
+	return true;
 }

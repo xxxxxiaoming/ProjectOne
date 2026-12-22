@@ -7,14 +7,15 @@ class UWidget;
 
 namespace AutoBlueprint::LayoutTemplate
 {
-	struct FTextureReferences
+	struct FResourceReferences
 	{
 		TMap<FString, FString> Aliases;
 		TSharedRef<FJsonObject> Resources;
 
-		FTextureReferences();
+		FResourceReferences();
+		FString Reference(const FString& Path, const FString& Type);
 	};
 
 	bool WriteWidgetPropertiesToJson(FJsonObject& Node, FJsonObject& Props, UWidget& Widget,
-		FTextureReferences& Textures, FString& Error);
+		FResourceReferences& References, FString& Error);
 }

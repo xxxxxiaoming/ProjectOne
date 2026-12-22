@@ -82,6 +82,26 @@ class QueryTests(unittest.TestCase):
         self.assertEqual(self.invoke("--name", "WBP_Key", "--source", SOURCE), [])
         self.assertEqual(len(self.invoke("--hash", HASH)), 3)
 
+    def test_property_capabilities(self):
+        self.root["version"] = 2
+        item = self.widget("A", True)
+        field = item["properties"]["exposed_properties"]["Label"]
+        self.save()
+        args = ("--reusable", "--property", "Label", "--assignable")
+        self.invoke(*args, success=False)
+        field["assignable"] = False
+        self.save()
+        self.assertEqual(self.invoke(*args), [])
+        field.update(type="EStyle", assignable=True, enum_values=[dict(name="OK", display_name="确认")])
+        self.save()
+        self.assertEqual(self.invoke(*args), [item])
+        for key, value in (("assignable", "true"), ("enum_values", [{}]), ("enum_values", [1])):
+            old = field[key]
+            field[key] = value
+            self.save()
+            self.invoke(*args, success=False)
+            field[key] = old
+
     def test_invalid_components(self):
         for key, invalid in (("tags", [1]), ("class_path", "/Game/W.W"), ("description", None),
                              ("named_slots", {}), ("preview_file", "../Other.png"),

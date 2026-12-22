@@ -1,6 +1,7 @@
 #include "Writeback/LayoutWriteback.h"
 
 #include "AssetIndex/ComponentMetadata.h"
+#include "AutoBlueprintLog.h"
 #include "AutoBlueprintText.h"
 #include "Blueprint/WidgetTree.h"
 #include "HAL/FileManager.h"
@@ -78,7 +79,7 @@ namespace AutoBlueprint
 		}
 
 		bool ProjectDocument(UWidgetBlueprint& Blueprint, const FString& Original, const FString& ExpectedPackage,
-			FString& Candidate, FString& Error)
+			FString& Candidate, FString& Error, FInstanceReport& Report)
 		{
 			FAutoBlueprintValidationResult Result;
 			TSharedPtr<FJsonObject> Document;
@@ -95,11 +96,11 @@ namespace AutoBlueprint
 				return false;
 			}
 
-			return BuildCandidate(Blueprint, Document.ToSharedRef(), ETarget::Existing, Candidate, Error);
+			return BuildCandidate(Blueprint, Document.ToSharedRef(), ETarget::Existing, Candidate, Error, Report);
 		}
 
 		bool BuildCandidate(UWidgetBlueprint& Blueprint, const TSharedRef<FJsonObject>& Document,
-			ETarget Target, FString& Candidate, FString& Error)
+			ETarget Target, FString& Candidate, FString& Error, FInstanceReport& Report)
 		{
 			if (!Blueprint.WidgetTree || !Blueprint.WidgetTree->NamedSlotBindings.IsEmpty())
 			{
@@ -110,7 +111,7 @@ namespace AutoBlueprint
 			UWidget* Root = Blueprint.WidgetTree->RootWidget.Get();
 
 			if (!AssetIndex::ExportComponentMetadata(Blueprint, *Document->GetObjectField(TEXT("asset")), Error)
-				|| !LayoutTemplate::ExportTree(*Document, Root, Error))
+				|| !LayoutTemplate::ExportTree(*Document, Root, Error, Report))
 			{
 				return false;
 			}
@@ -140,7 +141,7 @@ namespace AutoBlueprint
 				return false;
 			}
 
-			return VerifyLayoutFidelity(*Root, Exported, Error);
+			return VerifyLayoutFidelity(*Root, Exported, Error, Report);
 		}
 
 		FString BoundTarget(UWidgetBlueprint& Blueprint)
@@ -190,16 +191,33 @@ namespace AutoBlueprint
 	bool PrepareLayoutWriteback(UWidgetBlueprint& Blueprint, const FString& Relative, FString& Candidate, FString& Error,
 		const FString& TargetPackage)
 	{
+		FInstanceReport Preview;
 		const FString Expected = TargetPackage.IsEmpty() ? Blueprint.GetOutermost()->GetName() : TargetPackage;
 		FString Original;
 
 		return WritebackFile::Read(Relative, Original, Error)
-			&& WritebackFile::ProjectDocument(Blueprint, Original, Expected, Candidate, Error);
+			&& WritebackFile::ProjectDocument(Blueprint, Original, Expected, Candidate, Error, Preview);
 	}
 
-	bool OverwriteBoundLayout(UWidgetBlueprint& Blueprint, const FString& Relative, FString& Error)
+	bool OverwriteBoundLayout(UWidgetBlueprint& Blueprint, const FString& Relative, FString& Error,
+		FInstanceReport* Published)
 	{
+		FInstanceReport Report;
 		FString Candidate;
+
+		Error.Reset();
+		if (Published)
+		{
+			*Published = FInstanceReport();
+		}
+
+		ON_SCOPE_EXIT
+		{
+			if (!Error.IsEmpty())
+			{
+				UE_LOG(LogAutoBlueprint, Warning, TEXT("LAYOUT_WRITEBACK_FAILED %s %s %s"), *Blueprint.GetPathName(), *Relative, *Error);
+			}
+		};
 
 		if (Blueprint.GetOutermost()->IsDirty() || Relative.IsEmpty() || GetBoundLayoutSource(Blueprint) != Relative)
 		{
@@ -211,7 +229,7 @@ namespace AutoBlueprint
 		FString Original;
 
 		if (!WritebackFile::Read(Relative, Original, Error)
-			|| !WritebackFile::ProjectDocument(Blueprint, Original, Target, Candidate, Error))
+			|| !WritebackFile::ProjectDocument(Blueprint, Original, Target, Candidate, Error, Report))
 		{
 			return false;
 		}
@@ -267,6 +285,13 @@ namespace AutoBlueprint
 		{
 			Error = Ui(TEXT("Cannot replace the source file. Check permissions and file locks."), TEXT("无法替换源文件，请检查文件权限或占用状态。"));
 			return false;
+		}
+
+		Report.Published(Blueprint.GetPathName(), Relative);
+
+		if (Published)
+		{
+			*Published = MoveTemp(Report);
 		}
 
 		return true;

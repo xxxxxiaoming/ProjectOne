@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Widgets/InstanceProperties/InstanceProperties.h"
 #include "CoreMinimal.h"
 
 #include <filesystem>
@@ -14,7 +15,7 @@ namespace AutoBlueprint
 
 	/** Export the current template without saving or binding the source asset. */
 	bool ExportNewLayout(UWidgetBlueprint& Blueprint, const FString& Relative, const FString& TargetPackage,
-		FVector2D FallbackSize, FString& Error);
+		FVector2D FallbackSize, FString& Error, FInstanceReport* Published = nullptr);
 
 	namespace WritebackFile
 	{
@@ -27,6 +28,6 @@ namespace AutoBlueprint
 		};
 
 		bool BuildCandidate(UWidgetBlueprint& Blueprint, const TSharedRef<FJsonObject>& Document,
-			ETarget Target, FString& Candidate, FString& Error);
+			ETarget Target, FString& Candidate, FString& Error, FInstanceReport& Report);
 	}
 }

@@ -1,6 +1,7 @@
 #include "Layout/LayoutValidation.h"
 
 #include "Assets/ResourceType.h"
+#include "Widgets/InstanceProperties/InstanceProperties.h"
 #include "Widgets/WidgetTypeRegistry.h"
 #include "Widgets/WidgetClassReference.h"
 #include "Dom/JsonObject.h"
@@ -182,7 +183,7 @@ namespace
 			break;
 
 		default:
-			// Null is rejected by schema before conversion.
+			R.Kind = ELayoutValueKind::Null;
 			break;
 		}
 
@@ -309,6 +310,13 @@ namespace
 
 		if (Type->Children == EChildPolicy::NamedSlots)
 		{
+			const FValue* Values = O->Values.Find(TEXT("instance_properties"));
+
+			if (Values)
+			{
+				N.InstanceProperties = Convert(*Values);
+			}
+
 			N.ClassPath = O->GetStringField(TEXT("class_path"));
 		}
 
@@ -448,6 +456,8 @@ bool ParseLayoutDocument(const FString& Json, TSharedPtr<FJsonObject>& Document,
 	// Reject duplicate JSON keys rather than silently accepting the last value.
 	const TSharedRef<TJsonReader<>> KeyReader = TJsonReaderFactory<>::Create(Json);
 	TArray<TSet<FString>> JsonObjectKeys;
+	TArray<FString> JsonPaths;
+	TArray<int32> NextIndices;
 	TArray<bool> Objects;
 
 	// If object is an "object" -> true : JSON object / false: JSON array
@@ -460,13 +470,22 @@ bool ParseLayoutDocument(const FString& Json, TSharedPtr<FJsonObject>& Document,
 	{
 		const bool bEnd = Notation == EJsonNotation::ObjectEnd || Notation == EJsonNotation::ArrayEnd;
 
+		FString Path = TEXT("$");
+
+		if (!bEnd && !Objects.IsEmpty() && !Objects.Last())
+		{
+			Path = FString::Printf(TEXT("%s[%d]"), *JsonPaths.Last(), NextIndices.Last()++);
+		}
+
 		if (!bEnd && Objects.Num() && Objects.Last())
 		{
 			const FString Key = KeyReader->GetIdentifier();
 
+			Path = JsonPaths.Last() + TEXT(".") + Key;
+
 			if (JsonObjectKeys.Last().Contains(Key))
 			{
-				AddLayoutValidationError(R, TEXT("DUPLICATE_JSON_FIELD"), TEXT("$"), TEXT("Duplicate JSON member: ") + Key);
+				AddLayoutValidationError(R, TEXT("DUPLICATE_JSON_FIELD"), Path, TEXT("Duplicate JSON member: ") + Key);
 				return false;
 			}
 
@@ -475,11 +494,15 @@ bool ParseLayoutDocument(const FString& Json, TSharedPtr<FJsonObject>& Document,
 
 		if (Notation == EJsonNotation::ObjectStart || Notation == EJsonNotation::ArrayStart)
 		{
+			JsonPaths.Add(MoveTemp(Path));
+			NextIndices.Add(0);
 			Objects.Add(Notation == EJsonNotation::ObjectStart);
 			JsonObjectKeys.AddDefaulted();
 		}
 		else if (bEnd && Objects.Num())
 		{
+			JsonPaths.Pop();
+			NextIndices.Pop();
 			Objects.Pop();
 			JsonObjectKeys.Pop();
 		}
@@ -511,8 +534,6 @@ bool ValidateWritebackDocument(const TSharedPtr<FJsonObject>& Document, FAutoBlu
 	{
 		for (const auto& Entry : (*Resources)->Values)
 		{
-			Aliases.Add(Entry.Key, TEXT("Texture2D"));
-
 			FLayoutResource Resource;
 
 			Resource.Alias = Entry.Key;
@@ -520,10 +541,28 @@ bool ValidateWritebackDocument(const TSharedPtr<FJsonObject>& Document, FAutoBlu
 				|| Resource.ObjectPath.IsEmpty())
 			{
 				AddLayoutValidationError(Result, TEXT("INVALID_OBJECT_PATH"), TEXT("$.resources.") + Entry.Key,
-					TEXT("Export requires existing texture assets."));
+					TEXT("Export requires existing project assets."));
 				return false;
 			}
 
+			const FString Field = TEXT("$.resources.") + Entry.Key + TEXT(".object_path");
+			UObject* Existing = ExistingAsset(Resource.ObjectPath, UObject::StaticClass(), Field, Result);
+
+			if (!Existing)
+			{
+				return false;
+			}
+
+			Resource.AssetType = ResourceType(*Existing);
+
+			if (Resource.AssetType.IsEmpty() || !Existing->IsAsset()
+				|| (Resource.AssetType.StartsWith(TEXT("Material")) && MaterialDomainName(*Existing).IsEmpty()))
+			{
+				AddLayoutValidationError(Result, TEXT("INVALID_RESOURCE_TYPE"), Field, TEXT("Unsupported asset."));
+				return false;
+			}
+
+			Aliases.Add(Entry.Key, Resource.AssetType);
 			Exported.Resources.Add(MoveTemp(Resource));
 		}
 	}
@@ -538,6 +577,7 @@ bool ValidateWritebackDocument(const TSharedPtr<FJsonObject>& Document, FAutoBlu
 		Exported.Root = MoveTemp(Root);
 		Exported.PackagePath = Document->GetObjectField(TEXT("asset"))->GetStringField(TEXT("package_path"));
 		ValidateWidgetClassReferences(Exported, Result);
+		InstanceProperties::Validate(Exported.Root, Aliases, Result);
 	}
 
 	return Result.Diagnostics.IsEmpty();
@@ -671,6 +711,7 @@ FAutoBlueprintValidationResult ValidateLayoutJson(const FString& Json, FLayoutSp
 	if (R.Diagnostics.IsEmpty())
 	{
 		ValidateWidgetClassReferences(Layout, R);
+		InstanceProperties::Validate(Layout.Root, Aliases, R);
 	}
 
 	R.bValid = R.Diagnostics.IsEmpty();

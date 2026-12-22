@@ -34,6 +34,8 @@
 
 ## 3. 第二阶段 · 实例属性核心
 
+示例见 [instance_amounts.layout.json](../Examples/instance_amounts.layout.json)，项目示例父类为 `UInstanceAmountExample`。验证入口为 `AutoBlueprint.InstanceProperties`，具体步骤见[验收文档](WidgetInstanceProperties-Validation.md)。
+
 1. 在 `Resources/Schemas/layout.schema.json` 和 C++ 对应校验器中为 P9 UserWidget 增加可选对象。覆盖旧布局、空对象、重复键、非法 null 及路径诊断。保留通用字段、类路径与 Named Slot 原行为。
 2. 在 `Widgets/InstanceProperties/` 建立共享类型处理入口，统一发现、预检、解析、赋值、默认值比较及导出。将 `AssetIndex/WidgetIndex.cpp` 的 `CollectExposedProperties` 接入，增加 `assignable` 与枚举详情。旧能力记录缺失时提示重建。后续阶段新增类型同步更新能力。
 3. 实现 bool、int32、十进制字符串 int64、float、double、FString、FName、两类枚举、FVector2D、FMargin、FColor、FLinearColor、贴图及材质引用。此时组件 FText、Brush 和复杂类型仍标不可赋值。通用递归处理接口先通过测试夹具验证。
