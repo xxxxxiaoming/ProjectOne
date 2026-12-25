@@ -129,9 +129,9 @@ AutoBlueprint.GenerateFromFile UIBlueprintLayouts/instance_amounts.layout.json
 
 | 检查项 | 状态 | 结果 |
 | --- | --- | --- |
-| 离线回归 | ✅ | 云端 8 个 Lua 和 6 个 Python 脚本通过，含 13 项索引测试和 45 项 P2 Schema 检查 |
-| UE 编译及自动化 | 待本地验证 | 第 4.1 节，记录新增测试及各回归组结果 |
-| 索引与严格预检 | 待本地验证 | 属性、枚举、非法输入和导入前拒绝 |
-| 生成、重载及显示 | 待本地验证 | 三个实例、默认值继承、实际显示、Lua 入口及 P9 兼容 |
-| 资源与回写 | 待本地验证 | 资源别名、null、跨节点去重、保存选否与重新生成 |
-| 部分成功与失败保护 | 待本地验证 | 两个导出入口、单次汇总、双语日志、整体失败保护 |
+| 离线回归 | ✅ | 本地执行 8 个 Lua 5.4.4 和 6 个 Python 脚本，均成功退出。资源索引 13 项中 12 项通过，Windows 跳过符号链接用例，改用目录联接补验越界拒绝。实例属性 Schema 和三按钮示例检查通过。 |
+| UE 编译及自动化 | ❎ | UE 5.3.2 Win64 Development Editor 编译通过。D3D12 下 InstanceProperties 1/2、InstanceResources 2/2、AssetIndex 3/3、P9 2/2、LayoutWriteback 2/2、P4 5/5、P6 5/5。P4 首轮 `Brush.ImageSize.X` 校验失败，重启后整组通过。Preflight 的 `TargetWidget` 断言重启后仍失败。自动化前后共享配置、索引和资源文件一致。 |
+| 索引与严格预检 | ❎ | 保存可复用组件并运行 `--reusable --property Amount --assignable`。Amount 的声明类和可赋值标记正确，ClickSounds 不可赋值，只读属性未收录。预期 `TargetWidget` 应收录且 `assignable=false`，实际记录缺少该字段。原生枚举仅列 Normal、Emphasis，Blueprint Enum 接受内部名并拒绝显示名。int64 边界、非法输入和导入前拒绝的断言通过。 |
+| 生成、重载及显示 | ✅ | 通过 `AutoBlueprint.GenerateFromFile` 生成示例，重启后在 Designer 和独立窗口 PIE 核对 1、5、10，组件默认值仍为 1。空对象与省略均继承默认值。P9 两页和 Caption Named Slot 回归通过。修改并编译组件默认值后，用新包重新生成得到 2、9、10。 |
+| 资源与回写 | ✅ | 实测贴图省略、null、别名分别继承、清空、指定。回写保留 null，原生 Image 与实例共享一条贴图资源。UI 和 Surface 材质及实例可复用，纹理用于 AmountMaterial 被拒绝。金额改为 8 保存选否，JSON 哈希和时间不变。改为 9 保存选是，仅写入 9、10 两处覆盖，新包重生成通过。 |
+| 部分成功与失败保护 | ✅ | 英文关联回写、中文独立导出各弹一次汇总，均写入金额并只跳过 ClickSounds。日志含蓝图、控件、字段、类型、原因和计数。重生成后数组恢复默认，恢复默认数组后再保存时跳过计数为 0。只读与 ProgressBar 造成整体失败，原 JSON 保持原样，独立导出失败无新文件。首次绑定时包名不匹配被拒绝，明确指定导出目标并确认后可保存关联，生成仍使用导出目标包。 |
