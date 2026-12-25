@@ -2,6 +2,7 @@
 
 #include "Widgets/InstanceProperties/InstanceProperties.h"
 #include "Blueprint/WidgetTree.h"
+#include "Components/Widget.h"
 #include "Dom/JsonObject.h"
 #include "Engine/Texture2D.h"
 #include "Layout/Margin.h"
@@ -39,11 +40,22 @@ namespace AutoBlueprint::InstanceProperties
 
 		if (!Owner || !Field.HasAnyPropertyFlags(CPF_Edit)
 			|| Field.HasAnyPropertyFlags(CPF_DisableEditOnInstance | CPF_EditConst | CPF_BlueprintReadOnly
-				| CPF_Transient | CPF_Deprecated | CPF_EditorOnly | CPF_InstancedReference)
+				| CPF_Transient | CPF_Deprecated | CPF_EditorOnly)
 			|| Field.HasMetaData(TEXT("BindWidget")) || Field.HasMetaData(TEXT("BindWidgetOptional"))
 			|| !IsProjectClass(*Owner))
 		{
 			return false;
+		}
+
+		// Widget references can inherit instancing from UVisual even for public fields.
+		if (Field.HasAnyPropertyFlags(CPF_InstancedReference))
+		{
+			const FObjectProperty* Reference = CastField<FObjectProperty>(&Field);
+
+			if (!Reference || !Reference->PropertyClass->IsChildOf(UWidget::StaticClass()))
+			{
+				return false;
+			}
 		}
 
 		// Generated designer members and explicit widget references share the same property class.

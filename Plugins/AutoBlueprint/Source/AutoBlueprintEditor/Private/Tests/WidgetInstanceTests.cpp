@@ -59,6 +59,7 @@ namespace AutoBlueprint::InstanceTests
 		FAssetRegistryModule::AssetCreated(Button);
 		Button->WidgetTree->RootWidget = Button->WidgetTree->ConstructWidget<UTextBlock>(
 			UTextBlock::StaticClass(), TEXT("AmountLabel"));
+		Button->WidgetTree->RootWidget->bIsVariable = true;
 		Button->MarkPackageDirty();
 
 		return CompileAndSaveWidgetBlueprint(*Button, true).bSaved ? Button : nullptr;
@@ -121,10 +122,19 @@ bool FAutoBlueprintInstanceInputTest::RunTest(const FString& Parameters)
 		&& Fields->GetObjectField(TEXT("AmountStyle"))->GetArrayField(TEXT("enum_values")).Num() == 2);
 	TestTrue(TEXT("Public widget reference visible but disabled"), Fields->HasField(TEXT("TargetWidget"))
 		&& !Fields->GetObjectField(TEXT("TargetWidget"))->GetBoolField(TEXT("assignable")));
+	TestTrue(TEXT("Designer member generated"), FindFProperty<FObjectPropertyBase>(Button->GeneratedClass, TEXT("AmountLabel")) != nullptr);
+	TestFalse(TEXT("Designer widget hidden"), Fields->HasField(TEXT("AmountLabel")));
 	TestFalse(TEXT("Read-only hidden"), Fields->HasField(TEXT("ReadOnlyAmount")));
 
 	const TCHAR* Marker = TEXT("\"Amount\": 5");
 	FLayoutSpec Layout;
+
+	const auto WidgetInput = ValidateLayoutJson(Json.Replace(Marker, TEXT("\"TargetWidget\":null")), Layout);
+	TestTrue(TEXT("Public widget reference cannot be cleared explicitly"), !WidgetInput.bValid
+		&& WidgetInput.Diagnostics.ContainsByPredicate([](const FAutoBlueprintDiagnostic& D)
+		{
+			return D.Code == TEXT("UNASSIGNABLE_INSTANCE_PROPERTY") && D.JsonPath.EndsWith(TEXT(".instance_properties.TargetWidget"));
+		}));
 
 	for (const TCHAR* Value : { TEXT("\"TransactionId\":\"-9223372036854775808\""), TEXT("\"TransactionId\":\"9223372036854775807\""),
 		TEXT("\"TransactionId\":\"9007199254740993\""), TEXT("\"AmountStyle\":\"Emphasis\""),
