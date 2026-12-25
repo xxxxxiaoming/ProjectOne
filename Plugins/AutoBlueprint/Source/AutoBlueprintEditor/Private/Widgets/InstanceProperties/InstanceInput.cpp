@@ -51,7 +51,7 @@ namespace AutoBlueprint::InstanceProperties
 		return true;
 	}
 
-	static bool ReadAggregate(EKind Kind, const FLayoutValue& Value, void* Destination)
+	static bool ProcessAggregate(EKind Kind, const FLayoutValue& Value, void* Destination)
 	{
 		const int32 Count = Kind == EKind::Vector2D ? 2 : 4;
 		double V[4] = {};
@@ -91,7 +91,7 @@ namespace AutoBlueprint::InstanceProperties
 		}
 	}
 
-	static bool ReadEnum(const FProperty& Field, const FString& Name, void* Destination)
+	static bool ProcessEnum(const FProperty& Field, const FString& Name, void* Destination)
 	{
 		const UEnum& Enum = *EnumOf(Field);
 
@@ -116,14 +116,15 @@ namespace AutoBlueprint::InstanceProperties
 		return false;
 	}
 
-	// The same decoder runs in read-only preflight and again against the real template.
+	// When Widget is nullptr, only validate the property values.
+	// Otherwise, validate and apply them to the widget template.
 	struct FInput
 	{
 		const TMap<FString, FString>* Aliases;
 		const FResolvedResources* Resources;
 		UUserWidget* Widget;
 
-		bool ReadAsset(const FProperty& Field, const FLayoutValue& Value, void* Destination) const
+		bool ProcessAsset(const FProperty& Field, const FLayoutValue& Value, void* Destination) const
 		{
 			const FObjectProperty* Object = CastFieldChecked<FObjectProperty>(&Field);
 			UObject* Asset = nullptr;
@@ -162,7 +163,7 @@ namespace AutoBlueprint::InstanceProperties
 			return true;
 		}
 
-		bool Read(const FProperty& Field, const FLayoutValue& Value) const
+		bool ProcessProperty(const FProperty& Field, const FLayoutValue& Value) const
 		{
 			void* Destination = Widget ? Field.ContainerPtrToValuePtr<void>(Widget) : nullptr;
 			const EKind Kind = KindOf(Field);
@@ -196,11 +197,11 @@ namespace AutoBlueprint::InstanceProperties
 			case EKind::Name:
 				return bString && Value.String.Len() < NAME_SIZE && (!Destination || Store(Destination, FName(*Value.String)));
 			case EKind::Enum:
-				return bString && ReadEnum(Field, Value.String, Destination);
+				return bString && ProcessEnum(Field, Value.String, Destination);
 			case EKind::Asset:
-				return ReadAsset(Field, Value, Destination);
+				return ProcessAsset(Field, Value, Destination);
 			default:
-				return ReadAggregate(Kind, Value, Destination);
+				return ProcessAggregate(Kind, Value, Destination);
 			}
 		}
 
@@ -220,12 +221,12 @@ namespace AutoBlueprint::InstanceProperties
 					Code = TEXT("UNKNOWN_INSTANCE_PROPERTY");
 					Message = Ui(TEXT("Unknown property. Use the exact reflected property name."), TEXT("找不到该属性，请使用反射中的准确名称。"));
 				}
-				else if (!IsExposed(*Field) || KindOf(*Field) == EKind::Unsupported)
+				else if (!CanBeExposed(*Field) || KindOf(*Field) == EKind::Unsupported)
 				{
 					Code = TEXT("UNASSIGNABLE_INSTANCE_PROPERTY");
 					Message = Ui(TEXT("Property is not instance editable or has an unsupported type."), TEXT("属性不可编辑或不支持赋值。"));
 				}
-				else if (!Read(*Field, *Pair.Value))
+				else if (!ProcessProperty(*Field, *Pair.Value))
 				{
 					Code = TEXT("INVALID_INSTANCE_VALUE");
 					Message = Ui(TEXT("Invalid type, range, enum name or resource for "), TEXT("类型、范围、枚举名或资源引用不合法，预期 ")) + Field->GetCPPType();

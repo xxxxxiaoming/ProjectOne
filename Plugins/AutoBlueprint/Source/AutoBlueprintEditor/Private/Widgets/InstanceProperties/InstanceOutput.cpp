@@ -169,7 +169,7 @@ namespace AutoBlueprint::InstanceProperties
 		{
 			const FProperty& Field = **It;
 
-			if (!IsExposed(Field))
+			if (!CanBeExposed(Field))
 			{
 				continue;
 			}

@@ -202,7 +202,7 @@ namespace AutoBlueprint::AssetIndex
 			const FProperty& Property = **It;
 			const UClass* Owner = Property.GetOwnerClass();
 
-			if (!InstanceProperties::IsExposed(Property))
+			if (!InstanceProperties::CanBeExposed(Property))
 			{
 				continue;
 			}

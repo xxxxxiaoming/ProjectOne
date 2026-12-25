@@ -33,7 +33,7 @@ namespace AutoBlueprint::InstanceProperties
 			FPaths::ConvertRelativePathToFull(FPaths::ProjectDir()));
 	}
 
-	bool IsExposed(const FProperty& Field)
+	bool CanBeExposed(const FProperty& Field)
 	{
 		const UClass* Owner = Field.GetOwnerClass();
 

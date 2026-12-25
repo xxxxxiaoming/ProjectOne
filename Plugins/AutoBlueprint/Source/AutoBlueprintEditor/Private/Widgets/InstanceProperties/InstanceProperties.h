@@ -31,7 +31,7 @@ namespace AutoBlueprint
 
 	namespace InstanceProperties
 	{
-		bool IsExposed(const FProperty& Field);
+		bool CanBeExposed(const FProperty& Field);
 		void Describe(const FProperty& Field, FJsonObject& Description);
 		void Validate(const FLayoutNode& Node, const TMap<FString, FString>& Aliases, FAutoBlueprintValidationResult& Result);
 		bool Apply(UUserWidget& Widget, const FLayoutNode& Node, const FResolvedResources& Resources,
