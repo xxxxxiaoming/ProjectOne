@@ -12,7 +12,7 @@ nodes = page["root"]["children"]
 assert [n.get("instance_properties", {}).get("Amount", 1) for n in nodes] == [1, 5, 10]
 defs = schema["$defs"]
 rule = defs["nodeUserWidget"]["properties"]["instance_properties"]
-check = Draft202012Validator(rule)
+check = Draft202012Validator({"$defs": defs, **rule})
 check.validate({})
 check.validate(dict(Amount=1, Enabled=True, Id="9223372036854775807", Mode="NewEnumerator1",
                     Icon=None, Paint={"resource": "mat"}, Offset=[1, 2], Tint=[1, 0, 0, 1]))

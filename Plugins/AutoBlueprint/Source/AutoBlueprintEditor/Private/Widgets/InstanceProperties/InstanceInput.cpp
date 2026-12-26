@@ -1,5 +1,6 @@
 #include "Widgets/InstanceProperties/InstanceProperties.h"
 
+#include "Widgets/AppearanceValues.h"
 #include "Widgets/InstanceProperties/PropertyTypes.h"
 #include "Assets/ResolvedResources.h"
 #include "Assets/ResourceType.h"
@@ -198,6 +199,11 @@ namespace AutoBlueprint::InstanceProperties
 				return bString && Value.String.Len() < NAME_SIZE && (!Destination || Store(Destination, FName(*Value.String)));
 			case EKind::Enum:
 				return bString && ProcessEnum(Field, Value.String, Destination);
+			case EKind::Text:
+				return Appearance::IsText(Value) && (!Destination || Store(Destination, Appearance::ReadText(Value, *Resources, Widget->GetOutermost())));
+			case EKind::Brush:
+				return Appearance::IsBrush(Value) && (!Destination || Store(Destination,
+					Appearance::ReadBrush(Value, *Resources, *static_cast<const FSlateBrush*>(Destination), true)));
 			case EKind::Asset:
 				return ProcessAsset(Field, Value, Destination);
 			default:

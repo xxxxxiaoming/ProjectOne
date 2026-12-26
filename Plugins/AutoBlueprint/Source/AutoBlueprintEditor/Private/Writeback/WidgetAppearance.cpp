@@ -1,5 +1,6 @@
 #include "Writeback/WidgetAppearance.h"
 
+#include "Widgets/AppearanceValues.h"
 #include "AutoBlueprintText.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
@@ -10,7 +11,7 @@
 #include "Components/TileView.h"
 #include "Components/TreeView.h"
 #include "Dom/JsonObject.h"
-#include "Engine/Texture2D.h"
+#include "Brushes/SlateColorBrush.h"
 #include "Misc/PackageName.h"
 #include "Styling/SlateTypes.h"
 #include "UObject/Package.h"
@@ -30,7 +31,8 @@ namespace AutoBlueprint::LayoutTemplate
 		if (Alias.IsEmpty())
 		{
 			const auto Resource = MakeShared<FJsonObject>();
-			const TCHAR* Prefix = Type == TEXT("Texture2D") ? TEXT("texture") : TEXT("material");
+			const TCHAR* Prefix = Type == TEXT("Texture2D") ? TEXT("texture")
+				: Type == TEXT("StringTable") ? TEXT("table") : TEXT("material");
 
 			Alias = FString::Printf(TEXT("%s_%d"), Prefix, Aliases.Num());
 			Resource->SetStringField(TEXT("object_path"), Path);
@@ -49,41 +51,24 @@ namespace AutoBlueprint::LayoutTemplate
 	bool WriteBrush(FJsonObject& Props, const TCHAR* Field, const FSlateBrush& Brush,
 		const FSlateBrush& Default, FResourceReferences& References, FString& Error)
 	{
-		if (Brush == Default)
+		if (Appearance::SameBrush(Brush, Default))
 		{
 			return true;
 		}
 
-		const UTexture2D* Texture = Cast<UTexture2D>(Brush.GetResourceObject());
+		const auto Value = Appearance::WriteBrush(Brush, nullptr, References);
 
-		if (!Texture || !Texture->IsAsset() || !Texture->GetPathName().StartsWith(TEXT("/Game/"))
-			|| !FPackageName::DoesPackageExist(Texture->GetOutermost()->GetName()))
+		if (!Value)
 		{
-			Error = FString(Field) + Ui(TEXT(".ResourceObject requires a saved project Texture2D."), TEXT(".ResourceObject 需要已保存的项目 Texture2D。"));
+			Error = FString(Field) + Ui(TEXT(" cannot encode brush or resource."), TEXT(" 无法导出笔刷或其资源。"));
 			return false;
 		}
 
-		if ((Brush.DrawAs != ESlateBrushDrawType::Image && Brush.DrawAs != ESlateBrushDrawType::Box)
-			|| !Brush.TintColor.IsColorSpecified())
-		{
-			Error = FString(Field) + Ui(TEXT(" cannot represent DrawAs or TintColor."), TEXT(" 无法表达 DrawAs 或 TintColor。"));
-			return false;
-		}
-
-		const FString Alias = References.Reference(Texture->GetPathName(), TEXT("Texture2D"));
-		const TSharedRef<FJsonObject> Value = MakeShared<FJsonObject>();
-		const FMargin& M = Brush.Margin;
-
-		Value->SetStringField(TEXT("resource"), Alias);
-		Value->SetStringField(TEXT("draw_as"), Brush.DrawAs == ESlateBrushDrawType::Image ? TEXT("Image") : TEXT("Box"));
-		Value->SetArrayField(TEXT("margin"), {MakeShared<FJsonValueNumber>(M.Left), MakeShared<FJsonValueNumber>(M.Top),
-			MakeShared<FJsonValueNumber>(M.Right), MakeShared<FJsonValueNumber>(M.Bottom)});
-		ColorField(*Value, TEXT("tint"), Brush.TintColor.GetSpecifiedColor());
-		Props.SetObjectField(Field, Value);
+		Props.SetField(Field, Value);
 		return true;
 	}
 
-	bool WriteText(FJsonObject& Props, const UTextBlock& Text, FString& Error)
+	bool WriteText(FJsonObject& Props, const UTextBlock& Text, FResourceReferences& References, FString& Error)
 	{
 		const FSlateFontInfo& Font = Text.GetFont();
 		const FByteProperty* Justification = FindFProperty<FByteProperty>(Text.GetClass(), TEXT("Justification"));
@@ -110,14 +95,22 @@ namespace AutoBlueprint::LayoutTemplate
 
 		Props.SetStringField(TEXT("justification"), Align == ETextJustify::Center ? TEXT("Center")
 			: Align == ETextJustify::Right ? TEXT("Right") : TEXT("Left"));
-		Props.SetStringField(TEXT("text"), Text.GetText().ToString());
+		const auto Value = Appearance::WriteText(Text.GetText(), References);
+
+		if (!Value)
+		{
+			Error = Ui(TEXT("Cannot preserve text identity."), TEXT("无法保留文本身份。"));
+			return false;
+		}
+
+		Props.SetField(TEXT("text"), Value);
 		Props.SetNumberField(TEXT("font_size"), Font.Size);
 		Props.SetBoolField(TEXT("auto_wrap_text"), Text.GetAutoWrapText());
 		ColorField(Props, TEXT("color"), Text.GetColorAndOpacity().GetSpecifiedColor());
 		return true;
 	}
 
-	bool WriteEntries(FJsonObject& Node, FJsonObject& Props, UWidget& Widget, FString& Error)
+	bool WriteEntries(FJsonObject& Node, FJsonObject& Props, UWidget& Widget, FResourceReferences& References, FString& Error)
 	{
 		FVector2D Gap;
 		UClass* Entry = nullptr;
@@ -161,10 +154,16 @@ namespace AutoBlueprint::LayoutTemplate
 				const FSlateBrush& Background = Style->ContainerPtrToValuePtr<FTableViewStyle>(List)->BackgroundBrush;
 				const UObject* Defaults = List->GetClass()->GetDefaultObject();
 
-				if (Background != Style->ContainerPtrToValuePtr<FTableViewStyle>(Defaults)->BackgroundBrush
-					&& Background.TintColor.IsColorSpecified())
+				const auto& DefaultBrush = Style->ContainerPtrToValuePtr<FTableViewStyle>(Defaults)->BackgroundBrush;
+
+				if (!Appearance::SameBrush(Background, DefaultBrush) && Background.TintColor.IsColorSpecified()
+					&& Appearance::SameBrush(Background, FSlateColorBrush(Background.TintColor.GetSpecifiedColor())))
 				{
 					ColorField(Props, TEXT("background_color"), Background.TintColor.GetSpecifiedColor());
+				}
+				else if (!WriteBrush(Props, TEXT("background_brush"), Background, DefaultBrush, References, Error))
+				{
+					return false;
 				}
 			}
 		}
@@ -190,7 +189,7 @@ namespace AutoBlueprint::LayoutTemplate
 	{
 		if (const UTextBlock* Text = Cast<UTextBlock>(&Widget))
 		{
-			return WriteText(Props, *Text, Error);
+			return WriteText(Props, *Text, References, Error);
 		}
 
 		if (const UImage* Image = Cast<UImage>(&Widget))
@@ -225,6 +224,6 @@ namespace AutoBlueprint::LayoutTemplate
 			}
 		}
 
-		return WriteEntries(Node, Props, Widget, Error);
+		return WriteEntries(Node, Props, Widget, References, Error);
 	}
 }

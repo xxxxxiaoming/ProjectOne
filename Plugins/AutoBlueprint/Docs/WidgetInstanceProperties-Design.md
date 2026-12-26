@@ -145,6 +145,27 @@ Python 查询工具保留旧条件，扩展 `--material-domain UI`、`--type Str
 
 实例从已有 Brush 值开始。只改 `{"resource":"button_bg"}` 或 `{"resource":null}` 时保持原尺寸。200 × 80 的组件换用 400 × 160 贴图后仍为 200 × 80。显式 `image_size` 优先。原生新建贴图 Brush 未填尺寸时沿用 P4 的可靠纹理尺寸，包括 NullRHI 路径。新建材质 Brush 缺省尺寸沿用控件模板值。不得将运行时缓存及临时渲染对象序列化为资产引用。
 
+### 5.1 第三阶段字段映射
+
+[外观示例](../Examples/instance_appearance.layout.json) 展示原生和组件共享资源。字段按 [UE 5.3 SlateBrush](https://dev.epicgames.com/documentation/en-us/unreal-engine/python-api/class/SlateBrush?application_version=5.3) 和 [OutlineSettings](https://dev.epicgames.com/documentation/en-us/unreal-engine/python-api/class/SlateBrushOutlineSettings?application_version=5.3) 列出。本机头文件、反射与 Designer 的逐项核对见[验收步骤](WidgetInstanceProperties-Validation.md#43-第三阶段--brush-与-ftext)。
+
+| 原生字段 | JSON 写法 | 新建原生笔刷缺省行为及检查点 |
+| --- | --- | --- |
+| ResourceObject | resource 为别名或 null | 无资源。允许 Texture2D、UI 域材质和实例。核对替换、清空与去重 |
+| ImageSize | image_size 为非负宽高数组 | 贴图取有效尺寸，缺平台数据时回退导入尺寸。其他情况取控件模板尺寸 |
+| DrawAs | draw_as 取 Image、Box、Border、RoundedBox、NoDrawType | Image。按状态往返 |
+| Tiling / Mirroring | tiling 或 mirroring 取 Horizontal、Vertical、Both，关闭分别用 NoTile、NoMirror | 默认关闭，分别测试每个方向 |
+| Margin | margin 为左、上、右、下四个 0–1 数 | 四边 0，测试不对称 Box |
+| TintColor | tint 使用下述颜色写法 | 白色。核对颜色规则及指定色 |
+| OutlineSettings.CornerRadii | outline_settings.corner_radii 为左上、右上、右下、左下四个非负数 | 构造默认四角 0，测试不同半径 |
+| RoundingType | rounding_type 取 HalfHeightRadius 或 FixedRadius | 默认 HalfHeightRadius，测试两种规则 |
+| Color / Width | color 使用下述颜色写法，width 为非负数 | 默认轮廓颜色按引擎构造，宽度 0。检查仅改宽度 |
+| bUseBrushTransparency | use_brush_transparency 为布尔值 | 默认 false，测试开关与透明度 |
+
+颜色可写旧版 0–1 RGBA 数组，超出该范围用 `{"specified":[2,0,0,1]}`。动态规则写 `"Foreground"`、`"SubduedForeground"`、`"UseStyle"` 或 `{"color_table":"Panel"}`，表项使用 EStyleColor 的真实枚举名。组件从当前值开始逐字段应用，导出按具体类默认值递归省略相同字段。原生笔刷显式设置后按完整值导出。未提供笔刷时保持控件默认样式。
+
+Image、Border 使用 brush，Button 使用 style 下的 normal、hovered、pressed、disabled。ListView 和 TreeView 的 background_brush 与旧 background_color 互斥。SafeZone 自身没有笔刷，原先被忽略的 brush 会在预检报错，需要背景时使用 Border 子控件。
+
 ## 6. FText 与本地化
 
 原生 TextBlock 和组件属性共用三种写法。下例为不同属性的值。

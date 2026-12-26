@@ -1,6 +1,6 @@
 # Widget Instance Properties 验收
 
-配套[实现方案](WidgetInstanceProperties-Design.md)和[开发计划](WidgetInstanceProperties-Plan.md)。验收状态以第 5 节为准。第一阶段见第 1 至 4 节，第二阶段见第 1 节及第 4.1、4.2 节。原生 Image 等控件的贴图字段仍只接受 Texture2D。
+配套[实现方案](WidgetInstanceProperties-Design.md)和[开发计划](WidgetInstanceProperties-Plan.md)。验收状态以第 5 节为准。第一阶段见第 1 至 4 节，第二阶段见第 1 节及第 4.1、4.2 节。第三阶段见第 1 节及第 4.3 节，Brush 增加 UI 域材质。
 
 ## 1. 离线回归
 
@@ -113,6 +113,32 @@ AutoBlueprint.GenerateFromFile UIBlueprintLayouts/instance_amounts.layout.json
 | INVALID_INSTANCE_VALUE | 数值、枚举、资源引用或字段类型不合法 |
 | INSTANCE_PROPERTY_SKIPPED | 文件已写入，所列不支持的实例差异需手动恢复 |
 
+### 4.3 第三阶段 · Brush 与 FText
+
+使用独立的 Win64 副本。记录提交 SHA，备份共享设置、索引、表明细、布局和已有 QA 资产。记录原 SHA-256。下面的新增检查还没有在云端执行 UE 编译或运行。
+
+1. 关闭编辑器，编译 UE 5.3.2 的 ProjectOneEditor Win64 Development，包含新增的示例父类属性。运行第 1 节全部离线回归。以普通 D3D12 启动，逐组运行第 4.1 节命令，补跑以下各组。记录每组通过、失败、跳过和预期警告。
+
+   ```text
+   Automation RunTests AutoBlueprint.P2
+   Automation RunTests AutoBlueprint.P5
+   Automation RunTests AutoBlueprint.P8
+   Automation RunTests AutoBlueprint.P10
+   ```
+
+2. 在 InstanceProperties 组核对 Preflight、RoundTrip、BrushFields、Appearance、NativeAppearance。BrushFields 对照反射字段集合，另查本机 SlateBrush.h、SlateColor.h 和 Designer，逐项核对[映射表](WidgetInstanceProperties-Design.md#51-第三阶段字段映射)。Appearance 验证组件编译保存、卸载重载、身份、差异和还原。NativeAppearance 检查 Button 四态和 TextBlock。InstanceResources 组检查材质域、表类型和 Key。原 RoundTrip 仍预期两次跳过 ClickSounds。
+3. 按第 4.2 节准备 WBP_DenomButton。在同目录保存 UI 域材质的实例 MI_Panel、字符串表 ST_UI（Confirm 和 Accept 两个 Key 均设源文“确认”）及 400 × 160 贴图。将组件 AmountBrush 默认尺寸设为 200 × 80，默认资源设为非空贴图，圆角设为 8，AmountTitle 设为普通文本。编译、保存可复用按钮并查询索引，两个字段均应为 assignable。为检查运行时显示，可在测试按钮内加 Image 和另一个 TextBlock，在 PreConstruct 将 AmountBrush 和 AmountTitle 分别赋给它们。原 AmountLabel 仍负责面额。
+4. 复制 [instance_appearance.layout.json](../Examples/instance_appearance.layout.json) 到项目 UIBlueprintLayouts，确保目标不存在。执行以下命令。生成后重启并检查 Designer、PIE、模板和类默认值。
+
+   ```text
+   AutoBlueprint.GenerateFromFile UIBlueprintLayouts/instance_appearance.layout.json
+   ```
+
+5. Header 为 400 × 80，逐角半径 12、12、4、4，描边宽 2。组件换材质后仍为 200 × 80，描边宽 3，其余沿用组件默认。换用 400 × 160 贴图、清空资源、显式覆盖尺寸分别用新包测试。前两种保持 200 × 80，显式尺寸优先，清空回写保留 null。用 Image、Border、Button 四态逐项切换绘制模式、镜像、平铺、Tint 和描边规则。检查 ListView、TreeView 新背景与旧 background_color 单独往返，两者同时输入拒绝。
+6. 确认关联回写和未关联独立导出均能用新包重新生成。检查同一 MI_Panel 和 ST_UI 在各自文档中只声明一次。只改组件描边宽度时，其他继承的子字段不应固化。将实例题字从 Confirm 改为 Accept，同文也应写出新 Key。检查空字符串、U_ 原文和显式 Shop / ConfirmPurchase / 确认购买。切换中英文，核对源文、表路径和 Key 不变，无旧包命名空间或翻译混入，表资产字节不变。拒绝回写、只读文件、不支持的控件及未保存资源继续按第 4.2 节检查失败保护。
+7. 保留一个合法的待导入 PNG，分别叠加错误的 Surface 材质、错误表类型、未注册表、缺失 Key、混合文本对象、非法颜色或描边字段。逐项检查失败路径及诊断，缺 Key 应为 MISSING_STRING_TABLE_KEY。确认没有创建贴图或蓝图。运行 [P4](P4-Validation.md)、[P7](P7-Validation.md)、[P9](P9-Validation.md) 视觉样例，固定并记录视口、字体、DPI 和 RHI。关闭编辑器后另以 -NullRHI 复跑 P4，核对序列化尺寸，视觉只在正常渲染下验收。若 ImageSize.X 再失败，先保存纹理路径、平台数据、导入尺寸、实际值、预期值和加载时序，再重启复跑，保留首轮记录。
+8. 通过 Content Browser 只移除本轮新建的 `P11_<GUID>` 目录和手工测试资产，删除本轮布局副本，恢复隔离副本的配置和索引备份，核对原文件哈希和 Git 差异。把实际结果记在第 5 节第三阶段表中。
+
 ## 5. 检查记录与本地验收
 
 ### 第一阶段 · 资源索引与管理
@@ -135,3 +161,14 @@ AutoBlueprint.GenerateFromFile UIBlueprintLayouts/instance_amounts.layout.json
 | 生成、重载及显示 | ✅ | 通过 `AutoBlueprint.GenerateFromFile` 生成示例，重启后在 Designer 和独立窗口 PIE 核对 1、5、10，组件默认值仍为 1。空对象与省略均继承默认值。P9 两页和 Caption Named Slot 回归通过。修改并编译组件默认值后，用新包重新生成得到 2、9、10。 |
 | 资源与回写 | ✅ | 实测贴图省略、null、别名分别继承、清空、指定。回写保留 null，原生 Image 与实例共享一条贴图资源。UI 和 Surface 材质及实例可复用，纹理用于 AmountMaterial 被拒绝。金额改为 8 保存选否，JSON 哈希和时间不变。改为 9 保存选是，仅写入 9、10 两处覆盖，新包重生成通过。 |
 | 部分成功与失败保护 | ✅ | 英文关联回写、中文独立导出各弹一次汇总，均写入金额并只跳过 ClickSounds。日志含蓝图、控件、字段、类型、原因和计数。重生成后数组恢复默认，恢复默认数组后再保存时跳过计数为 0。只读与 ProgressBar 造成整体失败，原 JSON 保持原样，独立导出失败无新文件。首次绑定时包名不匹配被拒绝，明确指定导出目标并确认后可保存关联，生成仍使用导出目标包。 |
+
+### 第三阶段 · 完整 Brush 与 FText
+
+| 检查项 | 状态 | 结果 |
+| --- | --- | --- |
+| Windows 离线回归 | 待本地 QA | |
+| UE 编译、字段清单与自动化 | 待本地 QA | |
+| 默认继承、资源、Brush 视觉和尺寸 | 待本地 QA | |
+| FText 身份、跨包往返与中英文 | 待本地 QA | |
+| 回写、导出、失败保护及清理 | 待本地 QA | |
+| P4、P7、P9 视觉回归及 NullRHI 数据 | 待本地 QA | |

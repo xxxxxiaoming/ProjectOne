@@ -15,6 +15,8 @@
 #include "UObject/Package.h"
 #include "UObject/UnrealType.h"
 #include "WidgetBlueprint.h"
+#include "Styling/SlateBrush.h"
+#include "UObject/TextProperty.h"
 
 namespace AutoBlueprint::InstanceProperties
 {
@@ -148,6 +150,11 @@ namespace AutoBlueprint::InstanceProperties
 			return EKind::Double;
 		}
 
+		if (Field.IsA<FTextProperty>())
+		{
+			return EKind::Text;
+		}
+
 		if (Field.IsA<FStrProperty>())
 		{
 			return EKind::String;
@@ -160,6 +167,11 @@ namespace AutoBlueprint::InstanceProperties
 
 		if (const FStructProperty* Struct = CastField<FStructProperty>(&Field))
 		{
+			if (Struct->Struct == FSlateBrush::StaticStruct())
+			{
+				return EKind::Brush;
+			}
+
 			if (Struct->Struct == TBaseStructure<FVector2D>::Get())
 			{
 				return EKind::Vector2D;

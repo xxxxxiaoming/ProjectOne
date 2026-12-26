@@ -9,7 +9,7 @@ namespace AutoBlueprint::InstanceProperties
 	enum class EKind : uint8
 	{
 		Unsupported, Boolean, Int32, Int64, Float, Double, String, Name, Enum,
-		Vector2D, Margin, Color, LinearColor, Asset
+		Vector2D, Margin, Color, LinearColor, Asset, Brush, Text
 	};
 
 	EKind KindOf(const FProperty& Field);

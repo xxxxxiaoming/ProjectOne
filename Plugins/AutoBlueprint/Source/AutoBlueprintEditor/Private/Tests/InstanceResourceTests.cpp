@@ -11,6 +11,7 @@
 #include "Internationalization/StringTable.h"
 #include "Internationalization/StringTableCore.h"
 #include "Layout/LayoutValidation.h"
+#include "Widgets/AppearanceValues.h"
 #include "MaterialDomain.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceConstant.h"
@@ -164,8 +165,46 @@ bool FAutoBlueprintResourceUseTest::RunTest(const FString& Parameters)
 
 	TestFalse(TEXT("Conflicting types for one path"), ConflictingResources.Resolve(Layout, Conflict, true));
 	TestTrue(TEXT("Reject before loading"), !Conflict.Diagnostics.IsEmpty() && !Conflict.Resources[0].bAttempted);
-	TestFalse(TEXT("Image remains texture-only"), ValidateLayoutJson(Prefix
+	TestFalse(TEXT("Image rejects StringTable"), ValidateLayoutJson(Prefix
 		+ TEXT("\"type\":\"Image\",\"properties\":{\"brush\":{\"resource\":\"table\"}}}}"), Layout).bValid);
+
+	const FString Image = Prefix + TEXT("\"type\":\"Image\",\"properties\":{\"brush\":{\"resource\":\"mat\"}}}}");
+	const FString Label = Prefix + TEXT("\"type\":\"TextBlock\",\"properties\":{\"text\":{\"string_table\":\"table\",\"key\":\"Buy\"}}}}");
+
+	TestFalse(TEXT("Image rejects Surface"), ValidateLayoutJson(Image, Layout).bValid);
+	Base->MaterialDomain = MD_UI;
+
+	if (!TestTrue(TEXT("Image accepts UI material"), ValidateLayoutJson(Image, Layout).bValid))
+	{
+		return false;
+	}
+
+	FSlateBrush Original;
+
+	Original.ImageSize = FVector2D(200, 80);
+
+	const auto& Brush = *Layout.Root.Properties.Fields.FindChecked(TEXT("brush"));
+	const FSlateBrush Native = Appearance::ReadBrush(Brush, Resources, Original);
+	const FSlateBrush Override = Appearance::ReadBrush(Brush, Resources, Original, true);
+
+	TestTrue(TEXT("Preserve template size for UI materials"), Native.GetResourceObject() == Base.Get()
+		&& Override.GetResourceObject() == Base.Get() && Native.ImageSize.X == 200 && Override.ImageSize.Y == 80);
+	TestFalse(TEXT("Missing table key"), ValidateLayoutJson(Label, Layout).bValid);
+	Table->GetMutableStringTable()->SetSourceString(TEXT("Buy"), TEXT("Confirm"));
+
+	if (!TestTrue(TEXT("Registered table key"), ValidateLayoutJson(Label, Layout).bValid))
+	{
+		return false;
+	}
+
+	const FText Title = Appearance::ReadText(*Layout.Root.Properties.Fields.FindChecked(TEXT("text")), Resources, GetTransientPackage());
+	FName TableId;
+	FString TableKey;
+
+	TestTrue(TEXT("Table identity survives"), FTextInspector::GetTableIdAndKey(Title, TableId, TableKey)
+		&& TableId == Table->GetStringTableId() && TableKey == TEXT("Buy"));
+	TestFalse(TEXT("Material cannot supply text"), ValidateLayoutJson(Label.Replace(TEXT("\"string_table\":\"table\""),
+		TEXT("\"string_table\":\"mat\"")), Layout).bValid);
 	TestNull(TEXT("No target created"), FindPackage(nullptr, *Target));
 	return true;
 }

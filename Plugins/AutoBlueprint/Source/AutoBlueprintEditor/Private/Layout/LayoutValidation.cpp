@@ -1,5 +1,6 @@
 #include "Layout/LayoutValidation.h"
 
+#include "Widgets/AppearanceValues.h"
 #include "Assets/ResourceType.h"
 #include "Widgets/InstanceProperties/InstanceProperties.h"
 #include "Widgets/WidgetTypeRegistry.h"
@@ -239,31 +240,6 @@ namespace
 		return Object;
 	}
 
-	void ResourceReferences(const FLayoutValue& Value, const TMap<FString, FString>& Aliases, const FString& Path,
-		const FString& Widget, FAutoBlueprintValidationResult& R)
-	{
-		for (const auto& Pair : Value.Fields)
-		{
-			const FString P = Path + TEXT(".") + Pair.Key;
-
-			if (Pair.Key == TEXT("resource") && !Aliases.Contains(Pair.Value->String))
-			{
-				AddLayoutValidationError(R, TEXT("MISSING_RESOURCE"), P, TEXT("Unknown resource alias: ") + Pair.Value->String, Widget);
-			}
-			else if (Pair.Key == TEXT("resource")
-				&& !MatchesResourceUse(Aliases.FindChecked(Pair.Value->String), FString(), EResourceUse::Texture))
-			{
-				AddLayoutValidationError(R, TEXT("INVALID_RESOURCE_TYPE"), P, TEXT("This field requires a Texture2D."), Widget);
-			}
-			else if (Pair.Key == TEXT("font"))
-			{
-				ExistingAsset(Pair.Value->String, UFont::StaticClass(), P, R);
-			}
-
-			ResourceReferences(*Pair.Value, Aliases, P, Widget, R);
-		}
-	}
-
 	// Count : total number of nodes of this whole layout.json has.
 	// Depth : depth of nested nodes.
 	// Convert layout.json node into FLayoutNode including some validations, for example:
@@ -273,7 +249,7 @@ namespace
 	// resource references validation
 	// duplicated node names?
 	FLayoutNode ParseNode(const FObject& O, const FWidgetTypeDescriptor* Parent, const FString& Path, int32 Depth,
-		int32& Count, TSet<FName>& Names, const TMap<FString, FString>& Aliases, FAutoBlueprintValidationResult& R)
+		int32& Count, TSet<FName>& Names, FAutoBlueprintValidationResult& R)
 	{
 		FLayoutNode N;
 
@@ -383,7 +359,11 @@ namespace
 		if (O->TryGetObjectField(TEXT("properties"), Props))
 		{
 			N.Properties = Convert(MakeShared<FJsonValueObject>(*Props));
-			ResourceReferences(N.Properties, Aliases, Path + TEXT(".properties"), N.Name.ToString(), R);
+
+			if (const auto* Font = N.Properties.Fields.Find(TEXT("font")))
+			{
+				ExistingAsset((*Font)->String, UFont::StaticClass(), Path + TEXT(".properties.font"), R);
+			}
 		}
 
 		const TArray<FValue>* Children = nullptr;
@@ -399,7 +379,7 @@ namespace
 
 			for (int32 I = 0; I < Children->Num() && Count <= 1024; ++I)
 			{
-				N.Children.Add(ParseNode((*Children)[I]->AsObject(), Type, FString::Printf(TEXT("%s.children[%d]"), *Path, I), Depth + 1, Count, Names, Aliases, R));
+				N.Children.Add(ParseNode((*Children)[I]->AsObject(), Type, FString::Printf(TEXT("%s.children[%d]"), *Path, I), Depth + 1, Count, Names, R));
 			}
 		}
 
@@ -570,7 +550,7 @@ bool ValidateWritebackDocument(const TSharedPtr<FJsonObject>& Document, FAutoBlu
 	int32 Count = 0;
 	TSet<FName> Names;
 
-	FLayoutNode Root = ParseNode(Document->GetObjectField(TEXT("root")), nullptr, TEXT("$.root"), 1, Count, Names, Aliases, Result);
+	FLayoutNode Root = ParseNode(Document->GetObjectField(TEXT("root")), nullptr, TEXT("$.root"), 1, Count, Names, Result);
 
 	if (Result.Diagnostics.IsEmpty())
 	{
@@ -578,6 +558,7 @@ bool ValidateWritebackDocument(const TSharedPtr<FJsonObject>& Document, FAutoBlu
 		Exported.PackagePath = Document->GetObjectField(TEXT("asset"))->GetStringField(TEXT("package_path"));
 		ValidateWidgetClassReferences(Exported, Result);
 		InstanceProperties::Validate(Exported.Root, Aliases, Result);
+		Appearance::Validate(Exported, Result.Diagnostics);
 	}
 
 	return Result.Diagnostics.IsEmpty();
@@ -707,11 +688,12 @@ FAutoBlueprintValidationResult ValidateLayoutJson(const FString& Json, FLayoutSp
 	int32 Count = 0;
 	TSet<FName> Names;
 
-	Layout.Root = ParseNode(Document->GetObjectField(TEXT("root")), nullptr, TEXT("$.root"), 1, Count, Names, Aliases, R);
+	Layout.Root = ParseNode(Document->GetObjectField(TEXT("root")), nullptr, TEXT("$.root"), 1, Count, Names, R);
 	if (R.Diagnostics.IsEmpty())
 	{
 		ValidateWidgetClassReferences(Layout, R);
 		InstanceProperties::Validate(Layout.Root, Aliases, R);
+		Appearance::Validate(Layout, R.Diagnostics);
 	}
 
 	R.bValid = R.Diagnostics.IsEmpty();

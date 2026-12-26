@@ -527,7 +527,7 @@ Schema v1 用 UserWidget 节点引用已保存的项目 Widget Blueprint 生成�
 
 ## 已关联蓝图的布局回写
 
-`AutoBlueprintEditor/Private/Writeback/` 负责关联源布局、观察编辑器保存和写入 JSON。文件生成入口在编译成功后、包保存前设置编辑器元数据。监听器在保存前记录已关联蓝图的脏状态，收到对应包的成功通知后，在编辑器下一次 Tick 询问用户。确认时读取当前源文档，由 `LayoutTemplate` 和 `WidgetAppearance` 按当前模板重建 `root` 和 `resources`，保留包名与设计尺寸。贴图按首次使用顺序分配 `texture_1` 等别名，按已保存的项目 Texture2D 的 `object_path` 去重。候选文档通过校验后，`LayoutFidelity` 复用生成器在内存中构建临时控件树，逐项核对控件和 Slot 可编辑的非临时属性。文本比较显示字符串，协议不保存本地化键。无法还原的属性会阻止替换，例如手动指定了不同于贴图尺寸的 Brush Image Size。通过检查并复核源文件后才替换 JSON。字段范围及 P7 验收步骤见 [布局回写方案](LayoutWriteback-Design.md) 和 [布局回写验证](LayoutWriteback-Validation.md)。
+`AutoBlueprintEditor/Private/Writeback/` 负责关联源布局、观察编辑器保存和写入 JSON。文件生成入口在编译成功后、包保存前设置编辑器元数据。监听器在保存前记录已关联蓝图的脏状态，收到对应包的成功通知后，在编辑器下一次 Tick 询问用户。确认时读取当前源文档，由 `LayoutTemplate` 和 `WidgetAppearance` 按当前模板重建 `root` 和 `resources`，保留包名与设计尺寸。贴图、材质和字符串表按首次使用顺序分配别名，按项目资产对象路径去重。候选文档通过校验后，`LayoutFidelity` 复用生成器在内存中构建临时控件树，逐项核对控件和 Slot 可编辑的非临时属性。文本核对源文及本地化身份或表路径与 Key。Brush 保留自定义尺寸，无法还原的受支持属性仍阻止替换。通过检查并复核源文件后才替换 JSON。字段范围及 P7 验收步骤见 [布局回写方案](LayoutWriteback-Design.md) 和 [布局回写验证](LayoutWriteback-Validation.md)。
 
 ## 从未关联的 Widget Blueprint 导出
 
@@ -550,3 +550,5 @@ Editor 模块中的 `Private/AssetIndex/` 独立观察 Texture2D、Widget Bluepr
 P9 的 UserWidget 节点通过可选的 `instance_properties` 设置该实例的项目属性。通用控件外观仍由 `properties` 管理。Lua 直接传递布局，C++ 在解析出当前组件类后、创建任何包之前校验每项输入。索引和生成共用 `Widgets/InstanceProperties/PropertyTypes`，索引供离线查找，缺失索引不会阻止合法布局的生成。
 
 `InstanceInput` 用相同的规则预检和写入父控件树中的模板。编译前按名称重新取属性，避免保存失效的反射指针。`InstanceOutput` 与具体组件类默认对象比较，仅导出差异。贴图和材质通过同一份路径到别名的映射去重。回写和独立导出共用逐项跳过记录，临时重建只允许记录中指定的控件属性无法还原。文件发布成功后才报告部分成功。详见[实例属性协议](WidgetInstanceProperties-Design.md)和[验收步骤](WidgetInstanceProperties-Validation.md)。
+
+`Widgets/AppearanceValues.h` 是原生控件和实例属性共用的外观入口。AppearanceValidation 在预检和已有资源解析后、导入前检查材质域、颜色表和字符串表引用。BrushValue 处理原生初值和组件差异，TextValue 使用源文及逻辑命名空间，真实创建时附加目标包身份。临时树不修改包元数据。字段和 Agent 的 U_ 约定见[实现方案](WidgetInstanceProperties-Design.md)第 5、6 节。

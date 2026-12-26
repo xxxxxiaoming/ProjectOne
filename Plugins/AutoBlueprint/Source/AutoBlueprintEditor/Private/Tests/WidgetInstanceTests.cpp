@@ -27,6 +27,9 @@
 #include "UObject/StrongObjectPtr.h"
 #include "UObject/UnrealType.h"
 #include "Widgets/WidgetTreeBuilder.h"
+#include "Widgets/AppearanceValues.h"
+#include "Writeback/WidgetAppearance.h"
+#include "UObject/TextProperty.h"
 #include "Writeback/LayoutFidelity.h"
 #include "Writeback/LayoutTemplate.h"
 #include "Widgets/SWidget.h"
@@ -116,6 +119,9 @@ bool FAutoBlueprintInstanceInputTest::RunTest(const FString& Parameters)
 
 	const auto& Fields = Entry.Properties->GetObjectField(TEXT("exposed_properties"));
 
+	TestTrue(TEXT("Appearance fields assignable"), Fields->HasField(TEXT("AmountTitle")) && Fields->HasField(TEXT("AmountBrush"))
+		&& Fields->GetObjectField(TEXT("AmountTitle"))->GetBoolField(TEXT("assignable"))
+		&& Fields->GetObjectField(TEXT("AmountBrush"))->GetBoolField(TEXT("assignable")));
 	TestTrue(TEXT("Editable inherited field"), Fields->HasField(TEXT("Amount"))
 		&& Fields->GetObjectField(TEXT("Amount"))->GetBoolField(TEXT("assignable")));
 	TestTrue(TEXT("Only selectable enum values"), Fields->HasField(TEXT("AmountStyle"))
@@ -329,6 +335,183 @@ bool FAutoBlueprintInstanceRoundTripTest::RunTest(const FString& Parameters)
 	const auto Copy = UAutoBlueprintLibrary::GenerateFromLayout(Updated, FAutoBlueprintBuildOptions()).Widget;
 
 	TestTrue(TEXT("Export can regenerate"), Copy.bSuccess && Copy.bSaved);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAutoBlueprintAppearanceTest, "AutoBlueprint.InstanceProperties.Appearance",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FAutoBlueprintAppearanceTest::RunTest(const FString& Parameters)
+{
+	using namespace AutoBlueprint;
+
+	const FString Directory = InstanceTests::UniquePath();
+	FString Json;
+
+	if (!TestTrue(TEXT("Saved appearance component"), InstanceTests::CreateButton(Directory) && InstanceTests::Example(Directory, Json)))
+	{
+		return false;
+	}
+
+	const TCHAR* Marker = TEXT("\"Amount\": 5");
+	const TCHAR* Values = TEXT(R"json("AmountTitle":{"namespace":"Shop","key":"Buy","source":"Confirm"},
+		"AmountBrush":{"draw_as":"RoundedBox","image_size":[200,80],"tiling":"Both","mirroring":"Horizontal",
+		"margin":[0.25,0,0,0],"tint":"Foreground","outline_settings":{"corner_radii":[1,2,3,4],
+		"color":{"specified":[2,0,0,1]},"width":3,"rounding_type":"FixedRadius","use_brush_transparency":true}})json");
+	const FString Input = Json.Replace(Marker, Values);
+	FLayoutSpec Layout;
+
+	for (const TCHAR* Invalid : {TEXT("\"AmountTitle\":{\"resource\":null}"), TEXT("\"AmountBrush\":\"text\""),
+		TEXT("\"AmountBrush\":{\"tint\":{\"color_table\":\"InvalidColorName\"}}"),
+		TEXT("\"AmountTitle\":{\"string_table\":\"missing\",\"key\":\"Buy\"}")})
+	{
+		TestFalse(Invalid, ValidateLayoutJson(Json.Replace(Marker, Invalid), Layout).bValid);
+	}
+
+	const FText First = FText::ChangeKey(TEXT("Shop"), TEXT("Buy"), FText::FromString(TEXT("Confirm")));
+	const FText Second = FText::ChangeKey(TEXT("Shop"), TEXT("Accept"), FText::FromString(TEXT("Confirm")));
+
+	TestFalse(TEXT("Same source with different keys"), Appearance::SameText(First, Second));
+
+	const auto Built = UAutoBlueprintLibrary::GenerateFromLayout(Input, FAutoBlueprintBuildOptions()).Widget;
+
+	if (!TestTrue(TEXT("Save appearance"), Built.bSuccess && Built.bSaved))
+	{
+		return false;
+	}
+
+	TArray<UPackage*> Packages = {FindPackage(nullptr, *Built.CreatedPackageName)};
+
+	if (!TestTrue(TEXT("Unload appearance"), Packages[0] && UPackageTools::UnloadPackages(Packages)))
+	{
+		return false;
+	}
+
+	TStrongObjectPtr<UWidgetBlueprint> Page(LoadObject<UWidgetBlueprint>(nullptr, *Built.TargetAssetPath));
+	UWidget* Button = Page.IsValid() && Page->WidgetTree ? Page->WidgetTree->FindWidget(TEXT("DenomButton_5")) : nullptr;
+	const FStructProperty* BrushField = Button ? FindFProperty<FStructProperty>(Button->GetClass(), TEXT("AmountBrush")) : nullptr;
+	const FTextProperty* TitleField = Button ? FindFProperty<FTextProperty>(Button->GetClass(), TEXT("AmountTitle")) : nullptr;
+
+	if (!TestTrue(TEXT("Reload appearance fields"), BrushField && TitleField))
+	{
+		return false;
+	}
+
+	const FSlateBrush& Brush = *BrushField->ContainerPtrToValuePtr<FSlateBrush>(Button);
+
+	TestTrue(TEXT("Serialized title identity"), Appearance::SameText(*TitleField->ContainerPtrToValuePtr<FText>(Button), First));
+	TestTrue(TEXT("Serialized brush"), Brush.ImageSize.X == 200 && Brush.ImageSize.Y == 80
+		&& Brush.DrawAs == ESlateBrushDrawType::RoundedBox && Brush.Tiling == ESlateBrushTileType::Both
+		&& Brush.Mirroring == ESlateBrushMirrorType::Horizontal && Brush.Margin.Left == 0.25f
+		&& Brush.TintColor == FSlateColor::UseForeground() && Brush.OutlineSettings.CornerRadii.W == 4
+		&& Brush.OutlineSettings.Color.GetSpecifiedColor().R == 2 && Brush.OutlineSettings.Width == 3
+		&& Brush.OutlineSettings.RoundingType == ESlateBrushRoundingType::FixedRadius && Brush.OutlineSettings.bUseBrushTransparency);
+
+	TSharedPtr<FJsonObject> Document;
+	FAutoBlueprintValidationResult Read;
+	FInstanceReport Report;
+	FString Error;
+
+	if (!TestTrue(TEXT("Export and reconstruct appearance"), ParseLayoutDocument(Input, Document, Read)
+		&& LayoutTemplate::ExportTree(*Document, Page->WidgetTree->RootWidget, Error, Report)
+		&& ValidateWritebackDocument(Document, Read, Layout)
+		&& VerifyLayoutFidelity(*Page->WidgetTree->RootWidget, Layout, Error, Report)))
+	{
+		AddError(Error);
+		return false;
+	}
+
+	FResolvedResources Empty;
+	const FString Patch = Json.Replace(Marker, TEXT(R"json("AmountBrush":{"resource":null,"outline_settings":{"width":5}})json"));
+
+	if (!TestTrue(TEXT("Validate partial override"), ValidateLayoutJson(Patch.Replace(TEXT("WBP_Amounts"), TEXT("WBP_Patch")), Layout).bValid))
+	{
+		return false;
+	}
+
+	const auto& Value = *Layout.Root.Children[1].InstanceProperties.Fields.FindChecked(TEXT("AmountBrush"));
+	const FSlateBrush Changed = Appearance::ReadBrush(Value, Empty, Brush, true);
+	LayoutTemplate::FResourceReferences References;
+	const auto Difference = Appearance::WriteBrush(Changed, &Brush, References);
+
+	TestTrue(TEXT("Recursive difference preserves size and corners"), Changed.ImageSize.X == 200 && Changed.ImageSize.Y == 80
+		&& Changed.OutlineSettings.CornerRadii.W == 4 && Changed.OutlineSettings.Width == 5
+		&& Difference && Difference->AsObject()->Values.Num() == 1
+		&& Difference->AsObject()->GetObjectField(TEXT("outline_settings"))->Values.Num() == 1);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAutoBlueprintBrushFieldsTest, "AutoBlueprint.InstanceProperties.BrushFields",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FAutoBlueprintBrushFieldsTest::RunTest(const FString& Parameters)
+{
+	const auto CheckFields = [this](const UScriptStruct* Struct, const TSet<FName>& Expected)
+	{
+		TSet<FName> Seen;
+
+		for (TFieldIterator<FProperty> It(Struct); It; ++It)
+		{
+			if (It->HasAnyPropertyFlags(CPF_Edit) && !It->HasAnyPropertyFlags(CPF_Deprecated | CPF_Transient | CPF_EditConst))
+			{
+				TestTrue(*It->GetName(), Expected.Contains(It->GetFName()));
+				Seen.Add(It->GetFName());
+			}
+		}
+
+		TestEqual(*Struct->GetName(), Seen.Num(), Expected.Num());
+	};
+
+	CheckFields(FSlateBrush::StaticStruct(), {TEXT("DrawAs"), TEXT("Tiling"), TEXT("Mirroring"), TEXT("ImageSize"),
+		TEXT("Margin"), TEXT("TintColor"), TEXT("OutlineSettings"), TEXT("ResourceObject")});
+	CheckFields(FSlateBrushOutlineSettings::StaticStruct(), {TEXT("CornerRadii"), TEXT("Color"), TEXT("Width"),
+		TEXT("RoundingType"), TEXT("bUseBrushTransparency")});
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAutoBlueprintNativeAppearanceTest, "AutoBlueprint.InstanceProperties.NativeAppearance",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FAutoBlueprintNativeAppearanceTest::RunTest(const FString& Parameters)
+{
+	using namespace AutoBlueprint;
+
+	const FString Target = InstanceTests::UniquePath() / TEXT("WBP_Native");
+	const FString Json = FString::Printf(TEXT(R"json({
+		"schema_version":1,"asset":{"package_path":"%s"},"design":{"width":640,"height":480},
+		"root":{"name":"Action","type":"Button","is_variable":false,"properties":{"style":{
+			"normal":{"draw_as":"Box","margin":[0.1,0.1,0.1,0.1],"tint":[1,1,1,1]},
+			"hovered":{"draw_as":"Border","tint":"SubduedForeground","mirroring":"Both"},
+			"pressed":{"draw_as":"RoundedBox","outline_settings":{"width":1,"color":"UseStyle"}},
+			"disabled":{"draw_as":"NoDrawType","tint":{"color_table":"Panel"}}}},
+			"children":[{"type":"TextBlock","name":"Label","is_variable":false,"slot":{"type":"Button"},
+			"properties":{"text":{"namespace":"Shop","key":"Apply","source":"Apply"}}}]}})json"), *Target);
+	FLayoutSpec Layout;
+	FLayoutSpec Restored;
+	FResolvedResources Empty;
+	TStrongObjectPtr<UWidgetTree> Tree(NewObject<UWidgetTree>(GetTransientPackage(), NAME_None, RF_Transient));
+	TSharedPtr<FJsonObject> Document;
+	FAutoBlueprintValidationResult Read;
+	FInstanceReport Report;
+	FString Error;
+
+	if (!TestTrue(TEXT("Round trip all button states and native localized label"), ParseLayoutDocument(Json, Document, Read)
+		&& ValidateLayoutJson(Json, Layout).bValid && PopulateLayoutTree(*Tree.Get(), Layout, Empty, Read.Diagnostics)
+		&& LayoutTemplate::ExportTree(*Document, Tree->RootWidget, Error, Report)
+		&& ValidateWritebackDocument(Document, Read, Restored) && VerifyLayoutFidelity(*Tree->RootWidget, Restored, Error, Report)))
+	{
+		AddError(Error);
+		return false;
+	}
+
+	const auto Root = Document->GetObjectField(TEXT("root"));
+	const auto Style = Root->GetObjectField(TEXT("properties"))->GetObjectField(TEXT("style"));
+	const auto Label = Root->GetArrayField(TEXT("children"))[0]->AsObject()->GetObjectField(TEXT("properties"))->GetObjectField(TEXT("text"));
+
+	TestTrue(TEXT("Style color table survives"), Style->GetObjectField(TEXT("disabled"))->GetObjectField(TEXT("tint"))
+		->GetStringField(TEXT("color_table")) == TEXT("Panel"));
+	TestTrue(TEXT("Source and key survive"), Label->GetStringField(TEXT("key")) == TEXT("Apply")
+		&& Label->GetStringField(TEXT("source")) == TEXT("Apply") && Label->GetStringField(TEXT("namespace")) == TEXT("Shop"));
 	return true;
 }
 

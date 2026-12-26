@@ -112,22 +112,111 @@
   ],
   "additionalProperties": false,
   "$defs": {
+    "slateColor": {
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        {
+          "type": "string",
+          "enum": [
+            "Foreground",
+            "SubduedForeground",
+            "UseStyle"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "specified": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": -3.4028234e+38,
+                "maximum": 3.4028234e+38
+              },
+              "minItems": 4,
+              "maxItems": 4
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "specified"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "color_table": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "color_table"
+          ]
+        }
+      ]
+    },
     "brush": {
       "type": "object",
       "properties": {
         "resource": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 64,
-          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "image_size": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 3.4028234e+38
+          },
+          "minItems": 2,
+          "maxItems": 2
         },
         "draw_as": {
           "type": "string",
           "enum": [
+            "NoDrawType",
             "Image",
-            "Box"
-          ],
-          "default": "Image"
+            "Box",
+            "Border",
+            "RoundedBox"
+          ]
+        },
+        "tiling": {
+          "type": "string",
+          "enum": [
+            "NoTile",
+            "Horizontal",
+            "Vertical",
+            "Both"
+          ]
+        },
+        "mirroring": {
+          "type": "string",
+          "enum": [
+            "NoMirror",
+            "Horizontal",
+            "Vertical",
+            "Both"
+          ]
         },
         "margin": {
           "type": "array",
@@ -137,35 +226,90 @@
             "maximum": 1
           },
           "minItems": 4,
-          "maxItems": 4,
-          "default": [
-            0,
-            0,
-            0,
-            0
-          ]
+          "maxItems": 4
         },
         "tint": {
-          "type": "array",
-          "items": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 1
+          "$ref": "#/$defs/slateColor"
+        },
+        "outline_settings": {
+          "type": "object",
+          "properties": {
+            "corner_radii": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 3.4028234e+38
+              },
+              "minItems": 4,
+              "maxItems": 4
+            },
+            "rounding_type": {
+              "type": "string",
+              "enum": [
+                "FixedRadius",
+                "HalfHeightRadius"
+              ]
+            },
+            "color": {
+              "$ref": "#/$defs/slateColor"
+            },
+            "width": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 3.4028234e+38
+            },
+            "use_brush_transparency": {
+              "type": "boolean"
+            }
           },
-          "minItems": 4,
-          "maxItems": 4,
-          "default": [
-            1,
-            1,
-            1,
-            1
-          ]
+          "additionalProperties": false
         }
       },
-      "required": [
-        "resource"
-      ],
       "additionalProperties": false
+    },
+    "localizedText": {
+      "type": "object",
+      "properties": {
+        "namespace": {
+          "type": "string",
+          "maxLength": 4096
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "source": {
+          "type": "string",
+          "maxLength": 4096
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "namespace",
+        "key",
+        "source"
+      ]
+    },
+    "tableText": {
+      "type": "object",
+      "properties": {
+        "string_table": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$"
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "string_table",
+        "key"
+      ]
     },
     "slot": {
       "oneOf": [
@@ -1422,8 +1566,18 @@
               "default": 1
             },
             "text": {
-              "type": "string",
-              "maxLength": 4096,
+              "oneOf": [
+                {
+                  "type": "string",
+                  "maxLength": 4096
+                },
+                {
+                  "$ref": "#/$defs/localizedText"
+                },
+                {
+                  "$ref": "#/$defs/tableText"
+                }
+              ],
               "default": ""
             },
             "font_size": {
@@ -2793,14 +2947,9 @@
                 "maxItems": 4,
                 "items": { "type": "number" }
               },
-              {
-                "type": "object",
-                "required": ["resource"],
-                "properties": {
-                  "resource": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$" }
-                },
-                "additionalProperties": false
-              }
+              {"$ref": "#/$defs/brush"},
+              {"$ref": "#/$defs/localizedText"},
+              {"$ref": "#/$defs/tableText"}
             ]
           }
         },
@@ -2892,6 +3041,7 @@
               ],
               "default": "Vertical"
             },
+            "background_brush": { "$ref": "#/$defs/brush" },
             "background_color": {
               "type": "array",
               "items": {
@@ -3114,6 +3264,7 @@
               ],
               "default": "Single"
             },
+            "background_brush": { "$ref": "#/$defs/brush" },
             "background_color": {
               "type": "array",
               "items": {

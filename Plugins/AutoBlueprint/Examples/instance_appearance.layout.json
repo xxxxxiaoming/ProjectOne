@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "asset": { "package_path": "/Game/UI/AutoBlueprintTests/Instances/WBP_Appearance" },
+  "design": { "width": 640, "height": 480 },
+  "resources": {
+    "panel": { "object_path": "/Game/UI/AutoBlueprintTests/Instances/MI_Panel.MI_Panel" },
+    "labels": { "object_path": "/Game/UI/AutoBlueprintTests/Instances/ST_UI.ST_UI" }
+  },
+  "root": {
+    "type": "VerticalBox",
+    "name": "Appearance",
+    "is_variable": false,
+    "children": [
+      {
+        "type": "Image",
+        "name": "Header",
+        "is_variable": false,
+        "slot": { "type": "VerticalBox" },
+        "properties": {
+          "brush": {
+            "resource": "panel",
+            "image_size": [400, 80],
+            "draw_as": "RoundedBox",
+            "tiling": "NoTile",
+            "mirroring": "NoMirror",
+            "margin": [0, 0, 0, 0],
+            "tint": [1, 1, 1, 1],
+            "outline_settings": {
+              "corner_radii": [12, 12, 4, 4],
+              "rounding_type": "FixedRadius",
+              "color": "Foreground",
+              "width": 2,
+              "use_brush_transparency": true
+            }
+          }
+        }
+      },
+      {
+        "type": "TextBlock",
+        "name": "Prompt",
+        "is_variable": false,
+        "slot": { "type": "VerticalBox" },
+        "properties": { "text": { "namespace": "Shop", "key": "ConfirmPurchase", "source": "确认购买" } }
+      },
+      {
+        "type": "TextBlock",
+        "name": "TableTitle",
+        "is_variable": false,
+        "slot": { "type": "VerticalBox" },
+        "properties": { "text": { "string_table": "labels", "key": "Confirm" } }
+      },
+      {
+        "type": "UserWidget",
+        "name": "DenomButton_5",
+        "is_variable": true,
+        "slot": { "type": "VerticalBox" },
+        "class_path": "/Game/UI/AutoBlueprintTests/Instances/WBP_DenomButton.WBP_DenomButton_C",
+        "instance_properties": {
+          "Amount": 5,
+          "AmountTitle": { "string_table": "labels", "key": "Confirm" },
+          "AmountBrush": { "resource": "panel", "outline_settings": { "width": 3 } }
+        }
+      }
+    ]
+  }
+}

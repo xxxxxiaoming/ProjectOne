@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "Layout/Margin.h"
+#include "Styling/SlateBrush.h"
 #include "InstanceAmountExample.generated.h"
 
 class USoundBase;
@@ -44,6 +45,12 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Amount Example")
 	FString AmountCaption;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Amount Example")
+	FText AmountTitle;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Amount Example")
+	FSlateBrush AmountBrush;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Amount Example")
 	FName AmountKey;

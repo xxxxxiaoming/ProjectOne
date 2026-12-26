@@ -122,7 +122,7 @@ namespace AutoBlueprint
 
 			if (Type->Children == EChildPolicy::DataDriven)
 			{
-				if (!ConfigureEntryWidgetTemplate(*Widget, Node))
+				if (!ConfigureEntryWidgetTemplate(*Widget, Node, Resources))
 				{
 					AddDiagnostic(Diagnostics, Node, TEXT("ENTRY_TEMPLATE_PROPERTY_UNAVAILABLE"),
 						TEXT("The native UMG entry template does not expose the expected UE 5.3 properties."));

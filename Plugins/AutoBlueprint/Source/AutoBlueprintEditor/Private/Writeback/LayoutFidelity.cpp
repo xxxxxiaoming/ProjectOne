@@ -1,5 +1,6 @@
 #include "Writeback/LayoutFidelity.h"
 
+#include "Widgets/AppearanceValues.h"
 #include "AutoBlueprintText.h"
 #include "Writeback/LayoutDiagnosticText.h"
 #include "Assets/ResolvedResources.h"
@@ -12,6 +13,7 @@
 #include "Layout/LayoutSpec.h"
 #include "UObject/UnrealType.h"
 #include "UObject/TextProperty.h"
+#include "Styling/SlateTypes.h"
 #include "Widgets/WidgetTreeBuilder.h"
 
 namespace AutoBlueprint::Fidelity
@@ -73,17 +75,35 @@ namespace AutoBlueprint::Fidelity
 				continue;
 			}
 
-			// UMG stores localized FText identity separately from the string supported by layout v1.
+			bool bSame = It->Identical_InContainer(&Source, &Copy);
+
 			if (const FTextProperty* Text = CastField<FTextProperty>(*It))
 			{
-				if (Text->ContainerPtrToValuePtr<FText>(&Source)->ToString().Equals(
-					Text->ContainerPtrToValuePtr<FText>(&Copy)->ToString(), ESearchCase::CaseSensitive))
+				bSame = Appearance::SameText(*Text->ContainerPtrToValuePtr<FText>(&Source), *Text->ContainerPtrToValuePtr<FText>(&Copy));
+			}
+			else if (const FStructProperty* Struct = CastField<FStructProperty>(*It))
+			{
+				if (Struct->Struct == FSlateBrush::StaticStruct())
 				{
-					continue;
+					bSame &= Appearance::SameBrush(*Struct->ContainerPtrToValuePtr<FSlateBrush>(&Source),
+						*Struct->ContainerPtrToValuePtr<FSlateBrush>(&Copy));
+				}
+				else if (Struct->Struct == FButtonStyle::StaticStruct())
+				{
+					const auto& A = *Struct->ContainerPtrToValuePtr<FButtonStyle>(&Source);
+					const auto& B = *Struct->ContainerPtrToValuePtr<FButtonStyle>(&Copy);
+
+					bSame &= Appearance::SameBrush(A.Normal, B.Normal) && Appearance::SameBrush(A.Hovered, B.Hovered)
+						&& Appearance::SameBrush(A.Pressed, B.Pressed) && Appearance::SameBrush(A.Disabled, B.Disabled);
+				}
+				else if (Struct->Struct == FTableViewStyle::StaticStruct())
+				{
+					bSame &= Appearance::SameBrush(Struct->ContainerPtrToValuePtr<FTableViewStyle>(&Source)->BackgroundBrush,
+						Struct->ContainerPtrToValuePtr<FTableViewStyle>(&Copy)->BackgroundBrush);
 				}
 			}
 
-			if (!It->Identical_InContainer(&Source, &Copy))
+			if (!bSame)
 			{
 				Error = Path + Ui(TEXT(" - The layout cannot reproduce property "), TEXT("：布局协议无法还原属性 ")) + PropertyPath(**It, &Source, &Copy);
 				return false;

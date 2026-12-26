@@ -1,5 +1,6 @@
 #include "Widgets/EntryWidgetTemplate.h"
 
+#include "Widgets/AppearanceValues.h"
 #include "Brushes/SlateColorBrush.h"
 #include "Components/DynamicEntryBox.h"
 #include "Components/ListView.h"
@@ -10,7 +11,7 @@
 
 namespace AutoBlueprint
 {
-	bool ConfigureEntryWidgetTemplate(UWidget& Widget, const FLayoutNode& Node)
+	bool ConfigureEntryWidgetTemplate(UWidget& Widget, const FLayoutNode& Node, const FResolvedResources& Resources)
 	{
 		// These fixed, editor-editable fields have no public setter in UE 5.3.
 		const FClassProperty* Entry = FindFProperty<FClassProperty>(Widget.GetClass(), TEXT("EntryWidgetClass"));
@@ -45,7 +46,10 @@ namespace AutoBlueprint
 		Horizontal->SetPropertyValue_InContainer(&List, static_cast<float>(Gap.X));
 		Vertical->SetPropertyValue_InContainer(&List, static_cast<float>(Gap.Y));
 
-		if (const auto* Background = Fields.Find(TEXT("background_color")))
+		const auto* Background = Fields.Find(TEXT("background_color"));
+		const auto* Brush = Fields.Find(TEXT("background_brush"));
+
+		if (Background || Brush)
 		{
 			const FStructProperty* Style = FindFProperty<FStructProperty>(List.GetClass(), TEXT("WidgetStyle"));
 
@@ -54,11 +58,20 @@ namespace AutoBlueprint
 				return false;
 			}
 
-			const auto& Channels = (*Background)->Elements;
-			const FLinearColor Color(static_cast<float>(Channels[0].Number), static_cast<float>(Channels[1].Number),
-				static_cast<float>(Channels[2].Number), static_cast<float>(Channels[3].Number));
+			auto& Table = *Style->ContainerPtrToValuePtr<FTableViewStyle>(&List);
 
-			Style->ContainerPtrToValuePtr<FTableViewStyle>(&List)->SetBackgroundBrush(FSlateColorBrush(Color));
+			if (Brush)
+			{
+				Table.SetBackgroundBrush(Appearance::ReadBrush(**Brush, Resources, Table.BackgroundBrush));
+			}
+			else
+			{
+				const auto& Channels = (*Background)->Elements;
+				const FLinearColor Color(static_cast<float>(Channels[0].Number), static_cast<float>(Channels[1].Number),
+					static_cast<float>(Channels[2].Number), static_cast<float>(Channels[3].Number));
+
+				Table.SetBackgroundBrush(FSlateColorBrush(Color));
+			}
 		}
 
 		const FString& Selection = Fields.FindChecked(TEXT("selection_mode"))->String;

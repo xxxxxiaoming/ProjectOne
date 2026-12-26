@@ -1,5 +1,6 @@
 #include "Widgets/InstanceProperties/InstanceProperties.h"
 
+#include "Widgets/AppearanceValues.h"
 #include "Widgets/InstanceProperties/PropertyTypes.h"
 #include "Assets/ResourceType.h"
 #include "AutoBlueprintLog.h"
@@ -88,7 +89,8 @@ namespace AutoBlueprint::InstanceProperties
 		return MakeShared<FJsonValueObject>(Object);
 	}
 
-	static FEncoded Encode(const FProperty& Field, const void* Address, EKind Kind, LayoutTemplate::FResourceReferences& References)
+	static FEncoded Encode(const FProperty& Field, const void* Address, const void* Base, EKind Kind,
+		LayoutTemplate::FResourceReferences& References)
 	{
 		switch (Kind)
 		{
@@ -152,6 +154,10 @@ namespace AutoBlueprint::InstanceProperties
 
 			return Components({V.R, V.G, V.B, V.A});
 		}
+		case EKind::Text:
+			return Appearance::WriteText(*static_cast<const FText*>(Address), References);
+		case EKind::Brush:
+			return Appearance::WriteBrush(*static_cast<const FSlateBrush*>(Address), static_cast<const FSlateBrush*>(Base), References);
 		case EKind::Asset:
 			return AssetValue(Field, Address, References);
 		default:
@@ -174,6 +180,9 @@ namespace AutoBlueprint::InstanceProperties
 				continue;
 			}
 
+			const EKind Kind = KindOf(Field);
+			const void* Address = Field.ContainerPtrToValuePtr<void>(&Widget);
+			const void* Base = Field.ContainerPtrToValuePtr<void>(Defaults);
 			bool bDifferent = false;
 
 			for (int32 Index = 0; Index < Field.ArrayDim; ++Index)
@@ -181,12 +190,20 @@ namespace AutoBlueprint::InstanceProperties
 				bDifferent |= !Field.Identical_InContainer(&Widget, Defaults, Index);
 			}
 
+			if (Kind == EKind::Text)
+			{
+				bDifferent = !Appearance::SameText(*static_cast<const FText*>(Address), *static_cast<const FText*>(Base));
+			}
+			else if (Kind == EKind::Brush)
+			{
+				bDifferent = !Appearance::SameBrush(*static_cast<const FSlateBrush*>(Address), *static_cast<const FSlateBrush*>(Base));
+			}
+
 			if (!bDifferent)
 			{
 				continue;
 			}
 
-			const EKind Kind = KindOf(Field);
 			const FString Path = Widget.GetName() + TEXT(".instance_properties.") + Field.GetName();
 
 			if (Kind == EKind::Unsupported)
@@ -200,7 +217,7 @@ namespace AutoBlueprint::InstanceProperties
 				continue;
 			}
 
-			const FEncoded Value = Encode(Field, Field.ContainerPtrToValuePtr<void>(&Widget), Kind, References);
+			const FEncoded Value = Encode(Field, Address, Base, Kind, References);
 
 			if (!Value)
 			{

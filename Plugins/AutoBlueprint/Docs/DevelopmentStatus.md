@@ -1,6 +1,6 @@
 # AutoBlueprint 开发进度
 
-**Widget Instance Properties 第二阶段已通过本地验收，6 项全部通过。** 当前等待用户明确授权第三阶段。新会话先核对最新提交并汇报，不重复修复或要求重新验收。
+**Widget Instance Properties 第三阶段已实现，待 Windows UE 5.3.2 本地 QA。** 第二阶段 6 项通过。第四阶段尚未授权。
 
 ## 1. 分支与版本
 
@@ -33,7 +33,7 @@
 | --- | --- |
 | 一 · 资源索引与管理 | 5 项通过。v2 索引兼容读取 v1，收录材质、材质实例和字符串表，支持离线查询与按类型解析 |
 | 二 · 实例属性核心 | 6 项通过。生成预检、实例赋值、保存重载、索引、回写与独立导出已验收 |
-| 三 · 完整 Brush 与 FText | 未授权。覆盖原生及组件 Brush、UI 材质、文本身份和字符串表。无对应本地化文本时由 Agent 按设计使用 U_ 前缀 |
+| 三 · 完整 Brush 与 FText | 已实现，待本地 QA。覆盖原生及组件 Brush、UI 材质、文本身份和字符串表。无对应本地化文本时由 Agent 按设计使用 U_ 前缀 |
 | 四 · 复杂属性与类引用 | 未授权。自定义结构、容器和 TSubclassOf。暂不实现 widget_ref |
 
 组件示例见 [三按钮布局](../Examples/instance_amounts.layout.json)。父类位于 [项目测试目录](../../../Source/ProjectOne/AutoBlueprintTests/InstanceAmountExample.h)。默认面额 1，两个覆盖值 5、10。省略继承组件默认值，支持的对象引用允许 null 清空。int64 用十进制字符串，枚举用内部名。
@@ -51,7 +51,9 @@
 ## 5. 接手后先做什么
 
 1. 核对远程 HEAD 和最新验收记录，确认有无后续变更。
-2. 汇报第三阶段范围、兼容性与验证计划，等待明确授权。不要自行开始开发或合并分支。
+2. 等待第三阶段 [Validation 第 4.3 节](WidgetInstanceProperties-Validation.md#43-第三阶段--brush-与-ftext) 本地验证反馈。复查第 5 节后再判断，未授权不得启动第四阶段或合并。
+
+第三阶段云端检查基于 `86d8d30` 开发。Linux 下用仓库内 Lua 5.4.4 源码编译的临时解释器运行 8 个 Lua 脚本，Python 3 运行 7 个脚本，全部退出 0。资源索引 13/13，无跳过。新增[样例](../Examples/instance_appearance.layout.json)与 Schema 正反例通过。云端没有 UE 5.3.2 公共头文件和 Windows 编辑器，未执行本地编译、反射与 Designer 比对、自动化、保存重载、PIE 或 RHI 验证。P4 原断言未改，偶发问题仍待观察。
 
 ### 仅在相关回归或问题复现时使用
 

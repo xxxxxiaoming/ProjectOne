@@ -1,5 +1,6 @@
 #include "Assets/ResolvedResources.h"
 
+#include "Widgets/AppearanceValues.h"
 #include "Assets/CreateOnlyAssetWriter.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "EditorFramework/AssetImportData.h"
@@ -160,6 +161,11 @@ namespace AutoBlueprint
 			Assets.Add(Resource.Alias, Asset);
 			Item.bReused = true;
 			Item.bSuccess = true;
+		}
+
+		if (!Appearance::Validate(Layout, Result.Diagnostics, this))
+		{
+			return false;
 		}
 
 		for (int32 Index = 0; Index < Layout.Resources.Num(); ++Index)

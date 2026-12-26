@@ -1,5 +1,6 @@
 #include "Widgets/WidgetBuildHandlers.h"
 
+#include "Widgets/AppearanceValues.h"
 #include "AutoBlueprintTypes.h"
 #include "Assets/ResolvedResources.h"
 #include "Engine/Font.h"
@@ -75,26 +76,6 @@ namespace AutoBlueprint
 		{
 			return FLinearColor(static_cast<float>(Value.Elements[0].Number), static_cast<float>(Value.Elements[1].Number),
 				static_cast<float>(Value.Elements[2].Number), static_cast<float>(Value.Elements[3].Number));
-		}
-
-		FSlateBrush Brush(const FLayoutValue& Value, const FResolvedResources& Resources)
-		{
-			UTexture2D* Texture = Resources.GetTexture(Field(Value, TEXT("resource")).String);
-			FIntPoint TextureSize(Texture->GetSizeX(), Texture->GetSizeY());
-
-			// NullRHI can leave the texture without platform data.
-			if (TextureSize.X <= 0 || TextureSize.Y <= 0)
-			{
-				TextureSize = Texture->GetImportedSize();
-			}
-
-			FSlateBrush Result;
-			Result.SetResourceObject(Texture);
-			Result.ImageSize = FVector2D(TextureSize);
-			Result.DrawAs = Field(Value, TEXT("draw_as")).String == TEXT("Box") ? ESlateBrushDrawType::Box : ESlateBrushDrawType::Image;
-			Result.Margin = Margin(Field(Value, TEXT("margin")));
-			Result.TintColor = FSlateColor(Color(Field(Value, TEXT("tint"))));
-			return Result;
 		}
 
 		template <typename TSlot>
@@ -188,7 +169,7 @@ namespace AutoBlueprint
 
 		Font.Size = static_cast<float>(WidgetBuildValues::Field(Properties, TEXT("font_size")).Number);
 		Text.SetFont(Font);
-		Text.SetText(FText::AsCultureInvariant(WidgetBuildValues::Field(Properties, TEXT("text")).String));
+		Text.SetText(Appearance::ReadText(WidgetBuildValues::Field(Properties, TEXT("text")), Resources, Widget.GetOutermost()));
 		Text.SetColorAndOpacity(FSlateColor(FLinearColor(static_cast<float>(Color.Elements[0].Number), static_cast<float>(Color.Elements[1].Number),
 			static_cast<float>(Color.Elements[2].Number), static_cast<float>(Color.Elements[3].Number))));
 		Text.SetJustification(Justification == TEXT("Center") ? ETextJustify::Center
@@ -215,7 +196,7 @@ namespace AutoBlueprint
 
 				if (State)
 				{
-					*Brushes[Index] = WidgetBuildValues::Brush(**State, Resources);
+					*Brushes[Index] = Appearance::ReadBrush(**State, Resources, *Brushes[Index]);
 				}
 			}
 
@@ -236,7 +217,7 @@ namespace AutoBlueprint
 
 		if (Value)
 		{
-			Image.SetBrush(WidgetBuildValues::Brush(**Value, Resources));
+			Image.SetBrush(Appearance::ReadBrush(**Value, Resources, Image.GetBrush()));
 		}
 	}
 
@@ -247,7 +228,7 @@ namespace AutoBlueprint
 
 		if (Brush)
 		{
-			Border.SetBrush(WidgetBuildValues::Brush(**Brush, Resources));
+			Border.SetBrush(Appearance::ReadBrush(**Brush, Resources, Border.Background));
 		}
 
 		Border.SetContentColorAndOpacity(WidgetBuildValues::Color(WidgetBuildValues::Field(Node.Properties, TEXT("content_color"))));
