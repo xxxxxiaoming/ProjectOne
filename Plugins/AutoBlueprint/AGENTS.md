@@ -11,7 +11,13 @@
 
 维护原则见 [Handover.md](Docs/Handover.md)。阶段、待复验项和后续工作只在 [DevelopmentStatus.md](Docs/DevelopmentStatus.md) 汇总。
 
+## 独立 QA 验收
+
+用户明确调用 `$autoblueprint-qa`，或要求独立验收、复验、接续 QA、审核 Skydive 证据时，先加载仓库的 [QA Skill](../../.agents/skills/autoblueprint-qa/SKILL.md)，说明已加载的 Skill、验收范围和测试环境。找不到时报告缺失路径，暂停验收。功能开发、开发自测、编写测试、代码审查和修复 Bug 不触发。无法区分时先问用户。
+
 ## Validation 文档写法
+
+以下三条仅适用于填写实际验收结果。
 
 1. **测试未通过的子项整条加粗。** 加粗该子项的全部文字，包括说明和同一条里的日志引用。
 2. 修复后实际复测通过的子项，在开头加上普通文字「✅ 复测通过」。
