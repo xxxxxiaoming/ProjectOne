@@ -2,6 +2,7 @@
 
 #include "Assets/ResolvedResources.h"
 #include "Assets/ResourceType.h"
+#include "AutoBlueprintText.h"
 #include "Dom/JsonObject.h"
 #include "Engine/Texture2D.h"
 #include "Layout/LayoutSpec.h"
@@ -202,51 +203,139 @@ namespace AutoBlueprint::Appearance
 		return true;
 	}
 
-	static bool WriteColor(FJsonObject& Object, const TCHAR* Name, const FSlateColor& Color)
+	// UE 5.3.2 includes the inactive SpecifiedColor in operator==, even for
+	// table references. Normalize that field on copies only. The private table
+	// identity stays inside Slate and is compared by its public operator==.
+	struct FBrushColorIdentity final : FSlateColor
 	{
-		if (Color == FSlateColor::UseForeground())
+		explicit FBrushColorIdentity(const FSlateColor& InColor)
+			: FSlateColor(InColor)
 		{
-			Object.SetStringField(Name, TEXT("Foreground"));
-		}
-		else if (Color == FSlateColor::UseSubduedForeground())
-		{
-			Object.SetStringField(Name, TEXT("SubduedForeground"));
-		}
-		else if (Color == FSlateColor::UseStyle())
-		{
-			Object.SetStringField(Name, TEXT("UseStyle"));
-		}
-		else
-		{
-			const auto Encoded = MakeShared<FJsonObject>();
-
-			for (int32 Index = 0; Index < int32(EStyleColor::MAX); ++Index)
+			if (ColorUseRule == ESlateColorStylingMode::UseColor_ColorTable)
 			{
-				if (Color == FSlateColor(static_cast<EStyleColor>(Index)))
+				SpecifiedColor = FLinearColor::Transparent;
+			}
+		}
+
+		ESlateColorStylingMode Rule() const
+		{
+			return ColorUseRule;
+		}
+
+		bool FindTableName(FString& OutName) const
+		{
+			const UEnum* Colors = StaticEnum<EStyleColor>();
+
+			for (int32 Index = 0; Index < Colors->NumEnums(); ++Index)
+			{
+				const int64 Value = Colors->GetValueByIndex(Index);
+
+				if (Value < 0 || Value >= int64(EStyleColor::MAX))
 				{
-					Encoded->SetStringField(TEXT("color_table"), StaticEnum<EStyleColor>()->GetNameStringByValue(Index));
-					Object.SetObjectField(Name, Encoded);
-					return true;
+					continue;
+				}
+
+				const FSlateColor Candidate(static_cast<EStyleColor>(Value));
+
+				if (*this == FBrushColorIdentity(Candidate))
+				{
+					OutName = Colors->GetNameStringByIndex(Index);
+					return !OutName.IsEmpty();
 				}
 			}
 
-			if (!Color.IsColorSpecified())
+			return false;
+		}
+	};
+
+	static bool SameColor(const FSlateColor& Left, const FSlateColor& Right)
+	{
+		const FBrushColorIdentity A(Left);
+		const FBrushColorIdentity B(Right);
+
+		if (A.Rule() != B.Rule())
+		{
+			return false;
+		}
+
+		switch (A.Rule())
+		{
+		case ESlateColorStylingMode::UseColor_Specified:
+			return A.GetSpecifiedColor() == B.GetSpecifiedColor();
+		case ESlateColorStylingMode::UseColor_ColorTable:
+		{
+			FString TableName;
+
+			return A == B && A.FindTableName(TableName);
+		}
+		case ESlateColorStylingMode::UseColor_Foreground:
+		case ESlateColorStylingMode::UseColor_Foreground_Subdued:
+		case ESlateColorStylingMode::UseColor_UseStyle:
+			return true;
+		default:
+			return false;
+		}
+	}
+
+	bool IsFixedColor(const FSlateColor& Color)
+	{
+		return FBrushColorIdentity(Color).Rule() == ESlateColorStylingMode::UseColor_Specified;
+	}
+
+	static bool WriteColor(FJsonObject& Object, const TCHAR* Name, const FSlateColor& Color)
+	{
+		const FBrushColorIdentity Identity(Color);
+
+		switch (Identity.Rule())
+		{
+		case ESlateColorStylingMode::UseColor_Foreground:
+			Object.SetStringField(Name, TEXT("Foreground"));
+			return true;
+		case ESlateColorStylingMode::UseColor_Foreground_Subdued:
+			Object.SetStringField(Name, TEXT("SubduedForeground"));
+			return true;
+		case ESlateColorStylingMode::UseColor_UseStyle:
+			Object.SetStringField(Name, TEXT("UseStyle"));
+			return true;
+		case ESlateColorStylingMode::UseColor_ColorTable:
+		{
+			FString TableName;
+
+			if (!Identity.FindTableName(TableName))
 			{
 				return false;
 			}
 
-			const auto C = Color.GetSpecifiedColor();
+			const auto Encoded = MakeShared<FJsonObject>();
+
+			Encoded->SetStringField(TEXT("color_table"), TableName);
+			Object.SetObjectField(Name, Encoded);
+			return true;
+		}
+		case ESlateColorStylingMode::UseColor_Specified:
+		{
+			const FLinearColor C = Color.GetSpecifiedColor();
 
 			if (C == C.GetClamped())
 			{
 				return WriteNumbers(Object, Name, {C.R, C.G, C.B, C.A});
 			}
 
+			const auto Encoded = MakeShared<FJsonObject>();
+
 			Object.SetObjectField(Name, Encoded);
 			return WriteNumbers(*Encoded, TEXT("specified"), {C.R, C.G, C.B, C.A});
 		}
+		default:
+			return false;
+		}
+	}
 
-		return true;
+	FSlateBrush BrushForComparison(FSlateBrush Copy)
+	{
+		Copy.TintColor = FBrushColorIdentity(Copy.TintColor);
+		Copy.OutlineSettings.Color = FBrushColorIdentity(Copy.OutlineSettings.Color);
+		return Copy;
 	}
 
 	bool SameBrush(const FSlateBrush& A, const FSlateBrush& B)
@@ -254,13 +343,22 @@ namespace AutoBlueprint::Appearance
 		const auto& X = A.OutlineSettings;
 		const auto& Y = B.OutlineSettings;
 
-		return A == B && A.ImageSize.X == B.ImageSize.X && A.ImageSize.Y == B.ImageSize.Y && A.GetResourceObject() == B.GetResourceObject()
+		if (!SameColor(A.TintColor, B.TintColor) || !SameColor(X.Color, Y.Color))
+		{
+			return false;
+		}
+
+		const FSlateBrush Left = BrushForComparison(A);
+		const FSlateBrush Right = BrushForComparison(B);
+
+		return Left == Right && A.ImageSize.X == B.ImageSize.X && A.ImageSize.Y == B.ImageSize.Y && A.GetResourceObject() == B.GetResourceObject()
 			&& A.DrawAs == B.DrawAs && A.Tiling == B.Tiling && A.Mirroring == B.Mirroring
-			&& A.Margin == B.Margin && A.TintColor == B.TintColor && X.CornerRadii == Y.CornerRadii && X.Color == Y.Color && X.Width == Y.Width
+			&& A.Margin == B.Margin && X.CornerRadii == Y.CornerRadii && X.Width == Y.Width
 			&& X.RoundingType == Y.RoundingType && X.bUseBrushTransparency == Y.bUseBrushTransparency;
 	}
 
-	TSharedPtr<FJsonValue> WriteBrush(const FSlateBrush& Brush, const FSlateBrush* Base, LayoutTemplate::FResourceReferences& References)
+	TSharedPtr<FJsonValue> WriteBrush(const FSlateBrush& Brush, const FSlateBrush* Base,
+		LayoutTemplate::FResourceReferences& References, FString* ColorError)
 	{
 		const auto Object = MakeShared<FJsonObject>();
 		const UObject* Asset = Brush.GetResourceObject();
@@ -313,8 +411,14 @@ namespace AutoBlueprint::Appearance
 			return nullptr;
 		}
 
-		if ((!Base || Brush.TintColor != Base->TintColor) && !WriteColor(*Object, TEXT("tint"), Brush.TintColor))
+		if ((!Base || !SameColor(Brush.TintColor, Base->TintColor)) && !WriteColor(*Object, TEXT("tint"), Brush.TintColor))
 		{
+			if (ColorError)
+			{
+				*ColorError = FString(TEXT(".tint")) + Ui(TEXT(" - Cannot preserve Slate color rule, table entry or value."),
+					TEXT(" 无法保留 Slate 颜色规则、色表项或颜色值。"));
+			}
+
 			return nullptr;
 		}
 
@@ -333,8 +437,14 @@ namespace AutoBlueprint::Appearance
 			return nullptr;
 		}
 
-		if ((!Base || Outline.Color != Base->OutlineSettings.Color) && !WriteColor(*Settings, TEXT("color"), Outline.Color))
+		if ((!Base || !SameColor(Outline.Color, Base->OutlineSettings.Color)) && !WriteColor(*Settings, TEXT("color"), Outline.Color))
 		{
+			if (ColorError)
+			{
+				*ColorError = FString(TEXT(".outline_settings.color")) + Ui(TEXT(" - Cannot preserve Slate color rule, table entry or value."),
+					TEXT(" 无法保留 Slate 颜色规则、色表项或颜色值。"));
+			}
+
 			return nullptr;
 		}
 

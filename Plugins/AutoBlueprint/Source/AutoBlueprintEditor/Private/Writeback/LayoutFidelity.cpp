@@ -56,6 +56,51 @@ namespace AutoBlueprint::Fidelity
 		return Field.GetName();
 	}
 
+	// Compare every reflected field, including the rest of the button/table
+	// style. A raw comparison before normalizing the two copies would reject
+	// equal table references based on an inactive color channel.
+	static bool SameStruct(const FStructProperty& Field, const UObject& Source, const UObject& Copy)
+	{
+		if (Field.ArrayDim == 1 && Field.Struct == FSlateBrush::StaticStruct())
+		{
+			const auto A = Appearance::BrushForComparison(*Field.ContainerPtrToValuePtr<FSlateBrush>(&Source));
+			const auto B = Appearance::BrushForComparison(*Field.ContainerPtrToValuePtr<FSlateBrush>(&Copy));
+
+			return Field.Identical(&A, &B, 0) && Appearance::SameBrush(A, B);
+		}
+
+		if (Field.ArrayDim == 1 && Field.Struct == FButtonStyle::StaticStruct())
+		{
+			FButtonStyle A = *Field.ContainerPtrToValuePtr<FButtonStyle>(&Source);
+			FButtonStyle B = *Field.ContainerPtrToValuePtr<FButtonStyle>(&Copy);
+
+			for (auto Member : {&FButtonStyle::Normal, &FButtonStyle::Hovered, &FButtonStyle::Pressed, &FButtonStyle::Disabled})
+			{
+				A.*Member = Appearance::BrushForComparison(A.*Member);
+				B.*Member = Appearance::BrushForComparison(B.*Member);
+
+				if (!Appearance::SameBrush(A.*Member, B.*Member))
+				{
+					return false;
+				}
+			}
+
+			return Field.Identical(&A, &B, 0);
+		}
+
+		if (Field.ArrayDim == 1 && Field.Struct == FTableViewStyle::StaticStruct())
+		{
+			FTableViewStyle A = *Field.ContainerPtrToValuePtr<FTableViewStyle>(&Source);
+			FTableViewStyle B = *Field.ContainerPtrToValuePtr<FTableViewStyle>(&Copy);
+
+			A.BackgroundBrush = Appearance::BrushForComparison(A.BackgroundBrush);
+			B.BackgroundBrush = Appearance::BrushForComparison(B.BackgroundBrush);
+			return Field.Identical(&A, &B, 0) && Appearance::SameBrush(A.BackgroundBrush, B.BackgroundBrush);
+		}
+
+		return Field.Identical_InContainer(&Source, &Copy);
+	}
+
 	bool Compare(const UObject& Source, const UObject& Copy, const FString& Path, FString& Error, const FInstanceReport& Report)
 	{
 		if (Source.GetClass() != Copy.GetClass())
@@ -75,7 +120,7 @@ namespace AutoBlueprint::Fidelity
 				continue;
 			}
 
-			bool bSame = It->Identical_InContainer(&Source, &Copy);
+			bool bSame = false;
 
 			if (const FTextProperty* Text = CastField<FTextProperty>(*It))
 			{
@@ -83,24 +128,11 @@ namespace AutoBlueprint::Fidelity
 			}
 			else if (const FStructProperty* Struct = CastField<FStructProperty>(*It))
 			{
-				if (Struct->Struct == FSlateBrush::StaticStruct())
-				{
-					bSame &= Appearance::SameBrush(*Struct->ContainerPtrToValuePtr<FSlateBrush>(&Source),
-						*Struct->ContainerPtrToValuePtr<FSlateBrush>(&Copy));
-				}
-				else if (Struct->Struct == FButtonStyle::StaticStruct())
-				{
-					const auto& A = *Struct->ContainerPtrToValuePtr<FButtonStyle>(&Source);
-					const auto& B = *Struct->ContainerPtrToValuePtr<FButtonStyle>(&Copy);
-
-					bSame &= Appearance::SameBrush(A.Normal, B.Normal) && Appearance::SameBrush(A.Hovered, B.Hovered)
-						&& Appearance::SameBrush(A.Pressed, B.Pressed) && Appearance::SameBrush(A.Disabled, B.Disabled);
-				}
-				else if (Struct->Struct == FTableViewStyle::StaticStruct())
-				{
-					bSame &= Appearance::SameBrush(Struct->ContainerPtrToValuePtr<FTableViewStyle>(&Source)->BackgroundBrush,
-						Struct->ContainerPtrToValuePtr<FTableViewStyle>(&Copy)->BackgroundBrush);
-				}
+				bSame = SameStruct(*Struct, Source, Copy);
+			}
+			else
+			{
+				bSame = It->Identical_InContainer(&Source, &Copy);
 			}
 
 			if (!bSame)

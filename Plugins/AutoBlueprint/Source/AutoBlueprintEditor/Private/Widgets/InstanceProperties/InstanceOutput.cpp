@@ -90,7 +90,7 @@ namespace AutoBlueprint::InstanceProperties
 	}
 
 	static FEncoded Encode(const FProperty& Field, const void* Address, const void* Base, EKind Kind,
-		LayoutTemplate::FResourceReferences& References)
+		LayoutTemplate::FResourceReferences& References, FString& ColorError)
 	{
 		switch (Kind)
 		{
@@ -157,7 +157,7 @@ namespace AutoBlueprint::InstanceProperties
 		case EKind::Text:
 			return Appearance::WriteText(*static_cast<const FText*>(Address), References);
 		case EKind::Brush:
-			return Appearance::WriteBrush(*static_cast<const FSlateBrush*>(Address), static_cast<const FSlateBrush*>(Base), References);
+			return Appearance::WriteBrush(*static_cast<const FSlateBrush*>(Address), static_cast<const FSlateBrush*>(Base), References, &ColorError);
 		case EKind::Asset:
 			return AssetValue(Field, Address, References);
 		default:
@@ -185,11 +185,6 @@ namespace AutoBlueprint::InstanceProperties
 			const void* Base = Field.ContainerPtrToValuePtr<void>(Defaults);
 			bool bDifferent = false;
 
-			for (int32 Index = 0; Index < Field.ArrayDim; ++Index)
-			{
-				bDifferent |= !Field.Identical_InContainer(&Widget, Defaults, Index);
-			}
-
 			if (Kind == EKind::Text)
 			{
 				bDifferent = !Appearance::SameText(*static_cast<const FText*>(Address), *static_cast<const FText*>(Base));
@@ -197,6 +192,13 @@ namespace AutoBlueprint::InstanceProperties
 			else if (Kind == EKind::Brush)
 			{
 				bDifferent = !Appearance::SameBrush(*static_cast<const FSlateBrush*>(Address), *static_cast<const FSlateBrush*>(Base));
+			}
+			else
+			{
+				for (int32 Index = 0; Index < Field.ArrayDim; ++Index)
+				{
+					bDifferent |= !Field.Identical_InContainer(&Widget, Defaults, Index);
+				}
 			}
 
 			if (!bDifferent)
@@ -217,11 +219,13 @@ namespace AutoBlueprint::InstanceProperties
 				continue;
 			}
 
-			const FEncoded Value = Encode(Field, Address, Base, Kind, References);
+			FString ColorError;
+			const FEncoded Value = Encode(Field, Address, Base, Kind, References, ColorError);
 
 			if (!Value)
 			{
-				Error = Path + Ui(TEXT(" - Cannot encode this value."), TEXT(" 无法序列化当前属性值。"));
+				Error = Path + (ColorError.IsEmpty()
+					? Ui(TEXT(" - Cannot encode this value."), TEXT(" 无法序列化当前属性值。")) : ColorError);
 				return false;
 			}
 

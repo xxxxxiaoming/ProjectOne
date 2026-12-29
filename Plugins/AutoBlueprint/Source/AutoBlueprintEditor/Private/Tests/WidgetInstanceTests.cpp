@@ -11,6 +11,7 @@
 #include "Blueprint/UserWidget.h"
 #include "Blueprint/WidgetBlueprintGeneratedClass.h"
 #include "Blueprint/WidgetTree.h"
+#include "Components/Button.h"
 #include "Components/TextBlock.h"
 #include "Dom/JsonObject.h"
 #include "Editor.h"
@@ -28,6 +29,7 @@
 #include "UObject/UnrealType.h"
 #include "Widgets/WidgetTreeBuilder.h"
 #include "Widgets/AppearanceValues.h"
+#include "Styling/StyleColors.h"
 #include "Writeback/WidgetAppearance.h"
 #include "UObject/TextProperty.h"
 #include "Writeback/LayoutFidelity.h"
@@ -512,6 +514,129 @@ bool FAutoBlueprintNativeAppearanceTest::RunTest(const FString& Parameters)
 		->GetStringField(TEXT("color_table")) == TEXT("Panel"));
 	TestTrue(TEXT("Source and key survive"), Label->GetStringField(TEXT("key")) == TEXT("Apply")
 		&& Label->GetStringField(TEXT("source")) == TEXT("Apply") && Label->GetStringField(TEXT("namespace")) == TEXT("Shop"));
+
+	// Force different inactive channels on a transient button. Do not depend
+	// on the allocator or theme producing the original QA failure by chance.
+	const FStructProperty* Raw = FindFProperty<FStructProperty>(FSlateColor::StaticStruct(), TEXT("SpecifiedColor"));
+	UButton* Action = Cast<UButton>(Tree->RootWidget);
+
+	if (!TestTrue(TEXT("Reflected inactive channel on test button"), Action && Raw && Raw->Struct == TBaseStructure<FLinearColor>::Get()))
+	{
+		return false;
+	}
+
+	FButtonStyle Edited = Action->GetStyle();
+	const FLinearColor Sentinel(0.125f, 0.25f, 0.5f, 0.75f);
+
+	*Raw->ContainerPtrToValuePtr<FLinearColor>(&Edited.Disabled.TintColor) = Sentinel;
+	Action->SetStyle(Edited);
+
+	LayoutTemplate::FResourceReferences References;
+	const auto Encoded = Appearance::WriteBrush(Action->GetStyle().Disabled, nullptr, References);
+
+	TestTrue(TEXT("Inactive channels cannot flatten Panel"), Encoded && Encoded->AsObject()->HasTypedField<EJson::Object>(TEXT("tint"))
+		&& Encoded->AsObject()->GetObjectField(TEXT("tint"))->GetStringField(TEXT("color_table")) == TEXT("Panel"));
+	TestTrue(TEXT("Inactive channels do not change button fidelity"), VerifyLayoutFidelity(*Action, Restored, Error, Report));
+	const FButtonStyle& AfterComparison = Action->GetStyle();
+
+	TestTrue(TEXT("Comparison leaves source storage unchanged"),
+		*Raw->ContainerPtrToValuePtr<FLinearColor>(&AfterComparison.Disabled.TintColor) == Sentinel);
+
+	FButtonStyle ChangedPadding = Edited;
+
+	ChangedPadding.NormalPadding.Left += 1.0f;
+	Action->SetStyle(ChangedPadding);
+	TestFalse(TEXT("Unrelated button style difference still blocks fidelity"), VerifyLayoutFidelity(*Action, Restored, Error, Report));
+	Action->SetStyle(Edited);
+	Error.Reset();
+
+	// Reproduce the former lossy export after the positive round trip. A matching
+	// display color must still fail fidelity when the Disabled tint loses its rule.
+	const FLinearColor Resolved = FSlateColor(EStyleColor::Panel).GetSpecifiedColor();
+	const auto* States = Restored.Root.Properties.Fields.Find(TEXT("style"));
+	const auto* Disabled = States ? (*States)->Fields.Find(TEXT("disabled")) : nullptr;
+	const auto* Tint = Disabled ? (*Disabled)->Fields.Find(TEXT("tint")) : nullptr;
+
+	if (!TestTrue(TEXT("Disabled tint retained for reconstruction"), Tint && (*Tint)->Fields.Contains(TEXT("color_table"))))
+	{
+		return false;
+	}
+
+	FLayoutValue& DisabledTint = **Tint;
+
+	DisabledTint.Fields.Reset();
+	DisabledTint.Kind = ELayoutValueKind::Array;
+
+	for (float Channel : {Resolved.R, Resolved.G, Resolved.B, Resolved.A})
+	{
+		FLayoutValue& Item = DisabledTint.Elements.AddDefaulted_GetRef();
+
+		Item.Kind = ELayoutValueKind::Number;
+		Item.Number = Channel;
+	}
+
+	TestFalse(TEXT("Disabled tint flattened to identical RGBA fails fidelity"),
+		VerifyLayoutFidelity(*Tree->RootWidget, Restored, Error, Report));
+	TestTrue(TEXT("Fidelity identifies the button style"), Error.Contains(TEXT("WidgetStyle")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAutoBlueprintBrushColorIdentityTest, "AutoBlueprint.InstanceProperties.BrushColorIdentity",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FAutoBlueprintBrushColorIdentityTest::RunTest(const FString& Parameters)
+{
+	using namespace AutoBlueprint;
+
+	const FSlateColor Panel(EStyleColor::Panel);
+	const FSlateColor Fixed(Panel.GetSpecifiedColor());
+	FSlateBrush Reference;
+
+	Reference.TintColor = Panel;
+	Reference.OutlineSettings.Color = Panel;
+
+	FSlateBrush Identical = Reference;
+	FSlateBrush FixedTint = Reference;
+	FSlateBrush FixedOutline = Reference;
+	FSlateBrush OtherEntry = Reference;
+
+	Identical.TintColor = FSlateColor(EStyleColor::Panel);
+	FixedTint.TintColor = Fixed;
+	FixedOutline.OutlineSettings.Color = Fixed;
+	OtherEntry.TintColor = FSlateColor(EStyleColor::Background);
+
+	TestTrue(TEXT("Fresh Panel references compare equal"), Appearance::SameBrush(Reference, Identical));
+	TestTrue(TEXT("Same displayed RGBA"), Panel.GetSpecifiedColor() == Fixed.GetSpecifiedColor());
+	TestFalse(TEXT("Panel is not a literal background color"), Appearance::IsFixedColor(Panel));
+	TestTrue(TEXT("Literal color remains eligible for background_color"), Appearance::IsFixedColor(Fixed));
+	TestFalse(TEXT("Fixed tint loses Panel identity"), Appearance::SameBrush(Reference, FixedTint));
+	TestFalse(TEXT("Fixed outline loses Panel identity"), Appearance::SameBrush(Reference, FixedOutline));
+	TestFalse(TEXT("Different table entries remain distinct"), Appearance::SameBrush(Reference, OtherEntry));
+
+	LayoutTemplate::FResourceReferences References;
+	const auto Unchanged = Appearance::WriteBrush(Reference, &Identical, References);
+	const auto Tint = Appearance::WriteBrush(Reference, &FixedTint, References);
+	const auto Outline = Appearance::WriteBrush(Reference, &FixedOutline, References);
+	const auto Other = Appearance::WriteBrush(OtherEntry, &Reference, References);
+	const auto Literal = Appearance::WriteBrush(FixedTint, &Reference, References);
+
+	TestTrue(TEXT("Same reference produces no delta"), Unchanged && Unchanged->AsObject()->Values.IsEmpty());
+	TestTrue(TEXT("Only tint changed to Panel"), Tint && Tint->AsObject()->Values.Num() == 1
+		&& Tint->AsObject()->GetObjectField(TEXT("tint"))->GetStringField(TEXT("color_table")) == TEXT("Panel"));
+	TestTrue(TEXT("Only outline changed to Panel"), Outline && Outline->AsObject()->Values.Num() == 1
+		&& Outline->AsObject()->GetObjectField(TEXT("outline_settings"))->GetObjectField(TEXT("color"))
+			->GetStringField(TEXT("color_table")) == TEXT("Panel"));
+	TestTrue(TEXT("Table id changes survive"), Other && Other->AsObject()->GetObjectField(TEXT("tint"))
+		->GetStringField(TEXT("color_table")) == TEXT("Background"));
+
+	FSlateBrush OtherSize = Reference;
+
+	OtherSize.ImageSize = FVector2D(123, 456);
+	TestFalse(TEXT("Color comparison preserves image size checks"), Appearance::SameBrush(Reference, OtherSize));
+
+	TestTrue(TEXT("Fixed color override remains explicit"), Literal && Literal->AsObject()->HasField(TEXT("tint"))
+		&& (Literal->AsObject()->HasTypedField<EJson::Array>(TEXT("tint"))
+			|| Literal->AsObject()->GetObjectField(TEXT("tint"))->HasField(TEXT("specified"))));
 	return true;
 }
 

@@ -56,11 +56,13 @@ namespace AutoBlueprint::LayoutTemplate
 			return true;
 		}
 
-		const auto Value = Appearance::WriteBrush(Brush, nullptr, References);
+		FString ColorError;
+		const auto Value = Appearance::WriteBrush(Brush, nullptr, References, &ColorError);
 
 		if (!Value)
 		{
-			Error = FString(Field) + Ui(TEXT(" cannot encode brush or resource."), TEXT(" 无法导出笔刷或其资源。"));
+			Error = FString(Field) + (ColorError.IsEmpty()
+				? Ui(TEXT(" cannot encode brush or resource."), TEXT(" 无法导出笔刷或其资源。")) : ColorError);
 			return false;
 		}
 
@@ -156,7 +158,7 @@ namespace AutoBlueprint::LayoutTemplate
 
 				const auto& DefaultBrush = Style->ContainerPtrToValuePtr<FTableViewStyle>(Defaults)->BackgroundBrush;
 
-				if (!Appearance::SameBrush(Background, DefaultBrush) && Background.TintColor.IsColorSpecified()
+				if (!Appearance::SameBrush(Background, DefaultBrush) && Appearance::IsFixedColor(Background.TintColor)
 					&& Appearance::SameBrush(Background, FSlateColorBrush(Background.TintColor.GetSpecifiedColor())))
 				{
 					ColorField(Props, TEXT("background_color"), Background.TintColor.GetSpecifiedColor());

@@ -27,9 +27,11 @@ namespace AutoBlueprint
 		FSlateBrush ReadBrush(const FLayoutValue& Value, const FResolvedResources& Resources,
 			const FSlateBrush& Base, bool bInstance = false);
 		bool SameText(const FText& A, const FText& B);
+		bool IsFixedColor(const FSlateColor& Color);
+		FSlateBrush BrushForComparison(FSlateBrush Copy);
 		bool SameBrush(const FSlateBrush& A, const FSlateBrush& B);
 		TSharedPtr<FJsonValue> WriteText(const FText& Text, LayoutTemplate::FResourceReferences& References);
 		TSharedPtr<FJsonValue> WriteBrush(const FSlateBrush& Brush, const FSlateBrush* Base,
-			LayoutTemplate::FResourceReferences& References);
+			LayoutTemplate::FResourceReferences& References, FString* ColorError = nullptr);
 	}
 }
