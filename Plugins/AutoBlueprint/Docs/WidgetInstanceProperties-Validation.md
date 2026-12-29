@@ -183,4 +183,35 @@ AutoBlueprint.GenerateFromFile UIBlueprintLayouts/instance_amounts.layout.json
 - ✅ 复测通过 D3D12 37 项，33 项无警告，4 项带警告，0 失败、0 未运行，进程退出 0。InstanceProperties 6、InstanceResources 2、AssetIndex 3、LayoutWriteback 2，P2/P4/P5/P6/P8/P9/P10 分别 4/5/4/5/2/2/2。见 `Saved/ReportFinal/index.json`、`runFinal.log`。
 - ✅ 复测通过 原生按钮默认及只改 Normal 可往返。显式 Tint、描边、组件引用被拒绝，PNG 与目标包未创建。回写拒绝前后直接比较整个字节数组，含已删除控件的旧配置保持原样，独立导出无文件。
 - ✅ 复测通过 隔离探针 SaveA.log、ColdA.log。固定红色、HDR 描边、Foreground、SubduedForeground、UseStyle 在按钮模板及生成树保存、卸载重载和另一进程冷启动后均符合预期。
-- 本轮未重做手工弹窗、Designer/PIE 视觉与中英文切换，未复现旧 Flush 崩溃。保留历史证据，等待最终确认。
+- 开发复测未重做手工弹窗、Designer/PIE 视觉与中英文切换，当时未复现旧 Flush 崩溃。后续本地结果见下方。
+
+#### 第三阶段方案 A · HappyMY7 本地验收结论（2026-12-29）
+
+取消 Slate 色表引用支持的本地验收通过。核心测试和可见编辑器补验均使用 UE 5.3.2 Win64 Development Editor 隔离副本，测试提交为远端 `145bf495dd5adda32b91c472fbf1ec822438c5b9`，包含实现提交 `41c2757`。上面的表格与开发复测记录保留原有结论。保存探针的 UE 退出异常见下文。
+
+**编译、自动化与保存重载**
+
+- ✅ 复测通过 Win64 Development Editor 编译退出 0。见 [Build-Console.log](../../../Saved/IP3-SlateColor-SchemeA-Core/Build-Console.log)。
+- ✅ 复测通过 8 个 Lua、7 个 Python 离线脚本的进程均退出 0。资源索引用例 12/13 通过，1 项因 Windows 禁止创建符号链接跳过。见 [Offline.log](../../../Saved/IP3-SlateColor-SchemeA-Core/Offline.log)。
+- ✅ 复测通过 本地 D3D12 专项共 13/13 通过。InstanceProperties 6、LayoutWriteback 2、P4 5，其中 3 项带警告，0 失败、0 跳过，3 个 UE 进程均退出 0。见 [D3D12-Summary.json](../../../Saved/IP3-SlateColor-SchemeA-Core/D3D12-Summary.json)。
+- ✅ 复测通过 固定 RGBA（含 HDR）、`Foreground`、`SubduedForeground` 和 `UseStyle` 在保存前、保存后、卸载重载和冷启动后的 40 次字段检查均符合预期。冷启动进程退出 0。见 [Core-Checks-Summary.json](../../../Saved/IP3-SlateColor-SchemeA-Core/Core-Checks-Summary.json)。
+- **保存和卸载重载探针的退出检查未通过。字段报告已写完，UE 退出时在资产索引 `FAssetIndexListener::Flush` 中触发访问冲突，进程退出码为 3。见 [Core-Process-Results.json](../../../Saved/IP3-SlateColor-SchemeA-Core/Core-Process-Results.json) 和 [Shutdown-Crash-Stack.json](../../../Saved/IP3-SlateColor-SchemeA-Core/Shutdown-Crash-Stack.json)。**
+
+**预检、回写与独立导出**
+
+- ✅ 复测通过 Image、Button 和复用组件的 Tint、描边各用 `Panel` 和未知色表项测试，共 12/12 在预检和实际生成时返回 `UNSUPPORTED_COLOR_TABLE`。诊断指出控件和字段，待导入贴图和目标蓝图均未创建。见 [Core-Checks-Summary.json](../../../Saved/IP3-SlateColor-SchemeA-Core/Core-Checks-Summary.json)。
+- ✅ 复测通过 A1 固定 RGBA 回写。实际保存后选「否」，原 JSON 字节不变。再次保存选「是」，目标颜色写为 `[0,1,0,1]`。见 [Editor.log](../../../Saved/IP3-SchemeA-Visual-QA/Evidence/Editor.log) 和 [Files.txt](../../../Saved/IP3-SchemeA-Visual-QA/Evidence/Files.txt)。
+- ✅ 复测通过 A2 旧 JSON 仍含色表引用时，即使已在 Designer 删除对应控件，选「是」仍弹出「蓝图已保存；JSON 未更新」。原 JSON 的 SHA-256 相同，重开蓝图后保留了新标题和删除操作。见 [拒绝弹窗](../../../Saved/IP3-SchemeA-Visual-QA/Evidence/A2-rejected.png) 和 [Files.txt](../../../Saved/IP3-SchemeA-Visual-QA/Evidence/Files.txt)。
+- ✅ 复测通过 A3 回写。蓝图 `BTN_Panel` 的禁用态颜色在操作前确认为 `UseColor_ColorTable / Panel`。实际保存蓝图并确认回写后，弹窗指出 `style.disabled.tint` 不支持色表引用，原 JSON 的 SHA-256 相同。见 [Followup-Editor.log](../../../Saved/IP3-SchemeA-Visual-QA/Evidence/Followup-Editor.log) 和 [Followup-A3-Hashes.txt](../../../Saved/IP3-SchemeA-Visual-QA/Evidence/Followup-A3-Hashes.txt)。
+- ✅ 复测通过 A3 独立导出。未关联蓝图的同一颜色字段也被拒绝，目标 JSON 和目标蓝图包均未创建。见 [导出拒绝截图](<../../../Saved/IP3-SchemeA-Visual-QA/Evidence/屏幕截图 2026-12-29 170646.png>) 和 [文件检查截图](../../../Saved/IP3-SchemeA-Visual-QA/Evidence/Followup-A3-Absence.png)。
+- ✅ 复测通过 TextBlock 的 `ColorAndOpacity` 使用真实 `Panel` 引用时，独立导出报 `UNSUPPORTED_COLOR_TABLE`，目标 JSON 未创建。见 [Core-Checks-Summary.json](../../../Saved/IP3-SlateColor-SchemeA-Core/Core-Checks-Summary.json)。
+
+**Designer、PIE 与 FText**
+
+- ✅ 复测通过 B1 在 Designer 和 D3D12 PIE 实际显示面额 5。原生与布局生成的 `MI_Panel` 标头均显示为青色直角、无内置描边，符合 UE 5.3.2 的材质画刷表现。两边 Brush 都记录为 400×80、四角 12/12/4/4、描边宽 2。见 [生成标头](<../../../Saved/IP3-SchemeA-Visual-QA/Evidence/屏幕截图 2026-12-29 170442.png>)、[原生标头](<../../../Saved/IP3-SchemeA-Visual-QA/Evidence/屏幕截图 2026-12-29 170446.png>) 和 [Followup-Editor.log](../../../Saved/IP3-SchemeA-Visual-QA/Evidence/Followup-Editor.log)。
+- ✅ 复测通过 B1 换 400×160 贴图和清空资源后，实例 Brush 均保留 200×80。显式 `image_size` 覆盖为 320×96。三个变体均可见红色圆角描边，日志核对四角均为 8、描边宽 3。见 [贴图](<../../../Saved/IP3-SchemeA-Visual-QA/Evidence/屏幕截图 2026-12-29 170451.png>)、[清空](<../../../Saved/IP3-SchemeA-Visual-QA/Evidence/屏幕截图 2026-12-29 170455.png>) 和 [显式尺寸](<../../../Saved/IP3-SchemeA-Visual-QA/Evidence/屏幕截图 2026-12-29 170459.png>)。
+- ✅ 复测通过 B2 P4 的 Designer 中显示文字、图片和九宫格。PIE 的正常、悬停、按下、禁用四态可区分。首次未抓到按下态，补拍后确认。见 [Designer 截图](../../../Saved/IP3-SchemeA-Visual-QA/Evidence/B2-Designer.png) 和 [按下态补拍](../../../Saved/IP3-SchemeA-Visual-QA/Evidence/B2-Pressed.png)。
+- ✅ 复测通过 B3 P7 已扫面包按钮的布局 `is_enabled: false` 生效，PIE 中 `BTN_ProductPreview` 的 `GetIsEnabled()` 为 `false`。见 [Followup-Editor.log](../../../Saved/IP3-SchemeA-Visual-QA/Evidence/Followup-Editor.log) 的 `P7 product enabled=false`。
+- ✅ 复测通过 B4 P9 两页复用同一个 `WBP_Confirm`，Designer 中的文字分别为 `Confirm` 和 `Confirm settlement`。同一次 PIE 的截图依次清楚显示计数 0/0、2/0、2/1，日志核对初始和最终计数。见 [中间计数截图](<../../../Saved/IP3-SchemeA-Visual-QA/Evidence/屏幕截图 2026-12-29 170408.png>) 和 [Followup-Editor.log](../../../Saved/IP3-SchemeA-Visual-QA/Evidence/Followup-Editor.log)。
+- ✅ 复测通过 B5 PIE 实际加载中英文译文。中文显示两处「确认」及「确认购买」，英文分别显示 `Confirm`、`Accept` 和 `Confirm purchase`。见 [中文截图](<../../../Saved/IP3-SchemeA-Visual-QA/Evidence/屏幕截图 2026-12-29 170426.png>) 和 [英文截图](<../../../Saved/IP3-SchemeA-Visual-QA/Evidence/屏幕截图 2026-12-29 170435.png>)。
+- ✅ 复测通过 B5 两份独立导出的 JSON 只有目标包路径不同。两份均保留 `ST_UI` 路径、`TableTitle` 的 `Confirm`、`AmountTitle` 的 `Accept`，以及 `Shop / ConfirmPurchase` 的源文「确认购买」。见 [中文导出](../../../Saved/IP3-SchemeA-Visual-QA/Evidence/Inputs/Followup/ip3_bilingual_zh.layout.json) 和 [英文导出](../../../Saved/IP3-SchemeA-Visual-QA/Evidence/Inputs/Followup/ip3_bilingual_en.layout.json)。
