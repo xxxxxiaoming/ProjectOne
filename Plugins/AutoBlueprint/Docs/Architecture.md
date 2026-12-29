@@ -551,4 +551,4 @@ P9 的 UserWidget 节点通过可选的 `instance_properties` 设置该实例的
 
 `InstanceInput` 用相同的规则预检和写入父控件树中的模板。编译前按名称重新取属性，避免保存失效的反射指针。`InstanceOutput` 与具体组件类默认对象比较，仅导出差异。贴图和材质通过同一份路径到别名的映射去重。回写和独立导出共用逐项跳过记录，临时重建只允许记录中指定的控件属性无法还原。文件发布成功后才报告部分成功。详见[实例属性协议](WidgetInstanceProperties-Design.md)和[验收步骤](WidgetInstanceProperties-Validation.md)。
 
-`Widgets/AppearanceValues.h` 是原生控件和实例属性共用的外观入口。AppearanceValidation 在预检和已有资源解析后、导入前检查材质域、颜色表和字符串表引用。BrushValue 处理原生初值和组件差异，TextValue 使用源文及逻辑命名空间，真实创建时附加目标包身份。临时树不修改包元数据。字段和 Agent 的 U_ 约定见[实现方案](WidgetInstanceProperties-Design.md)第 5、6 节。
+`Widgets/AppearanceValues.h` 是原生控件和实例属性共用的外观入口。LayoutSchemaValidator 在结构校验阶段拒绝显式 Slate 色表引用。AppearanceValidation 在预检和已有资源解析后、导入前检查材质域及字符串表引用。BrushValue 处理原生初值和组件差异，TextValue 使用源文及逻辑命名空间，真实创建时附加目标包身份。临时树不修改包元数据。字段和 Agent 的 U_ 约定见[实现方案](WidgetInstanceProperties-Design.md)第 5、6 节。
