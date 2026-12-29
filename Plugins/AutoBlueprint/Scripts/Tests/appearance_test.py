@@ -25,9 +25,12 @@ def check(node, value, valid=True):
 for node in (image, component):
     for draw in ("NoDrawType", "Image", "Box", "Border", "RoundedBox"):
         check(node, {"draw_as": draw, "resource": None})
-    for color in ("Foreground", "SubduedForeground", "UseStyle", {"color_table": "Panel"},
+    for color in ("Foreground", "SubduedForeground", "UseStyle",
                   [1, 1, 0, 0], {"specified": [2, -1, 0, 1]}):
         check(node, {"tint": color, "outline_settings": {"color": color}})
+    for name in ("Panel", "Unknown"):
+        check(node, {"tint": {"color_table": name}}, False)
+        check(node, {"outline_settings": {"color": {"color_table": name}}}, False)
     for brush in ({"image_size": [-1, 20]}, {"image_size": [2]}, {"draw_as": "Round"},
                   {"tint": [2, 1, 0, 0]}, {"margin": [0, 1, 2, 3]}, {"tiling": "NoMirror"},
                   {"mirroring": "NoTile"}, {"resource": "bad path"}, {"outline_settings": {"width": -2}},

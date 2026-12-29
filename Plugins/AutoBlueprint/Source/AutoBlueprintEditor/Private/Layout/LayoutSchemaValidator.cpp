@@ -1,5 +1,6 @@
 #include "Layout/LayoutSchemaValidator.h"
 #include "Dom/JsonObject.h"
+#include "AutoBlueprintText.h"
 #include "Dom/JsonValue.h"
 #include "Interfaces/IPluginManager.h"
 #include "Misc/FileHelper.h"
@@ -25,6 +26,62 @@ namespace
 		D.Code = Code;
 		D.JsonPath = Path;
 		D.Message = Message;
+	}
+
+	// Check before oneOf validation obscures the offending field. Bound source
+	// documents use this entry point too, before replacing their widget tree.
+	bool RejectSlateTable(const FObject& Node, const FString& Path, FAutoBlueprintValidationResult& Result)
+	{
+		FString Name;
+		Node->TryGetStringField(TEXT("name"), Name);
+
+		const auto Check = [&](const auto& Self, const FObject& Object, const FString& Location) -> bool
+		{
+			for (const auto& Pair : Object->Values)
+			{
+				const FString Field = Location + TEXT(".") + Pair.Key;
+
+				if (Pair.Key == TEXT("color_table") && (Location.EndsWith(TEXT(".tint")) || Location.EndsWith(TEXT(".outline_settings.color"))))
+				{
+					AddLayoutSchemaError(Result, TEXT("UNSUPPORTED_COLOR_TABLE"), Field,
+						Ui(TEXT("UE 5.3.2 cannot reliably copy or serialize Slate color table references. Replace the source reference with fixed RGBA."),
+							TEXT("UE 5.3.2 无法可靠复制或保存 Slate 色表引用。请先在源文件中改用固定 RGBA。")));
+					Result.Diagnostics.Last().WidgetName = Name;
+					return false;
+				}
+
+				const FObject* Child = nullptr;
+
+				if (Pair.Value->TryGetObject(Child) && !Self(Self, *Child, Field))
+				{
+					return false;
+				}
+			}
+
+			return true;
+		};
+
+		if (!Check(Check, Node, Path))
+		{
+			return false;
+		}
+
+		const TArray<FValue>* Children = nullptr;
+
+		if (Node->TryGetArrayField(TEXT("children"), Children))
+		{
+			for (int32 Index = 0; Index < Children->Num(); ++Index)
+			{
+				const FObject* Child = nullptr;
+
+				if ((*Children)[Index]->TryGetObject(Child) && !RejectSlateTable(*Child, Path + FString::Printf(TEXT(".children[%d]"), Index), Result))
+				{
+					return false;
+				}
+			}
+		}
+
+		return true;
 	}
 
 	bool Identifier(const FString& S)
@@ -336,6 +393,13 @@ bool ValidateLayoutStructure(const TSharedPtr<FJsonObject>& Document, FAutoBluep
 		|| !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(SchemaText), Schema))
 	{
 		AddLayoutSchemaError(R, TEXT("SCHEMA_UNAVAILABLE"), TEXT("$"), TEXT("Cannot read bundled layout schema."));
+		return false;
+	}
+
+	const FObject* Root = nullptr;
+
+	if (Document->TryGetObjectField(TEXT("root"), Root) && !RejectSlateTable(*Root, TEXT("$.root"), R))
+	{
 		return false;
 	}
 

@@ -255,6 +255,24 @@ bool FAutoBlueprintP4ImportTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Read-only validation accepts actual PNG/JPEG and font"), Validation.bValid);
 	TestNull(TEXT("Validation did not create texture package"), FindPackage(nullptr, *(Fixture.Base + TEXT("/T_button"))));
 
+	const auto Photo = Fixture.Input->GetObjectField(TEXT("root"))->GetArrayField(TEXT("children"))[1]->AsObject();
+	const auto Brush = Photo->GetObjectField(TEXT("properties"))->GetObjectField(TEXT("brush"));
+	const auto Table = MakeShared<FJsonObject>();
+
+	Table->SetStringField(TEXT("color_table"), TEXT("Panel"));
+	const auto OriginalTint = Brush->Values.FindChecked(TEXT("tint"));
+
+	Brush->SetObjectField(TEXT("tint"), Table);
+	const FString Bad = AutoBlueprintP4Tests::Serialize(Fixture.Input);
+
+	TestTrue(TEXT("Table diagnostic"), AutoBlueprintP4Tests::HasCode(UAutoBlueprintLibrary::ValidateLayout(Bad).Diagnostics, TEXT("UNSUPPORTED_COLOR_TABLE")));
+	const auto Rejected = UAutoBlueprintLibrary::GenerateFromLayout(Bad, Options);
+
+	Brush->SetField(TEXT("tint"), OriginalTint);
+	TestFalse(TEXT("Table rejected before importing"), Rejected.bSuccess);
+	TestNull(TEXT("No texture package"), FindPackage(nullptr, *(Fixture.Base + TEXT("/T_button"))));
+	TestNull(TEXT("No target package"), FindPackage(nullptr, *(Fixture.Base + TEXT("/WBP_Styles"))));
+
 	const FAutoBlueprintBuildResult Legacy = UAutoBlueprintLibrary::BuildWidgetBlueprint(Json, Options);
 
 	TestTrue(TEXT("Single-package API directs resources to task API"), AutoBlueprintP4Tests::HasCode(Legacy.Diagnostics, TEXT("RESOURCE_TASK_REQUIRED")));

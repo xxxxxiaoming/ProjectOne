@@ -7,7 +7,6 @@
 #include "Engine/Texture2D.h"
 #include "Layout/LayoutSpec.h"
 #include "Misc/PackageName.h"
-#include "Styling/StyleColors.h"
 #include "UObject/Package.h"
 #include "Writeback/WidgetAppearance.h"
 
@@ -81,11 +80,6 @@ namespace AutoBlueprint::Appearance
 			}
 
 			return Value.String == TEXT("Foreground") ? FSlateColor::UseForeground() : FSlateColor::UseSubduedForeground();
-		}
-
-		if (const auto* Table = Value.Fields.Find(TEXT("color_table")))
-		{
-			return FSlateColor(static_cast<EStyleColor>(StaticEnum<EStyleColor>()->GetValueByNameString((*Table)->String)));
 		}
 
 		const auto& V = Value.Kind == ELayoutValueKind::Array ? Value.Elements : Value.Fields.FindChecked(TEXT("specified"))->Elements;
@@ -221,31 +215,6 @@ namespace AutoBlueprint::Appearance
 		{
 			return ColorUseRule;
 		}
-
-		bool FindTableName(FString& OutName) const
-		{
-			const UEnum* Colors = StaticEnum<EStyleColor>();
-
-			for (int32 Index = 0; Index < Colors->NumEnums(); ++Index)
-			{
-				const int64 Value = Colors->GetValueByIndex(Index);
-
-				if (Value < 0 || Value >= int64(EStyleColor::MAX))
-				{
-					continue;
-				}
-
-				const FSlateColor Candidate(static_cast<EStyleColor>(Value));
-
-				if (*this == FBrushColorIdentity(Candidate))
-				{
-					OutName = Colors->GetNameStringByIndex(Index);
-					return !OutName.IsEmpty();
-				}
-			}
-
-			return false;
-		}
 	};
 
 	static bool SameColor(const FSlateColor& Left, const FSlateColor& Right)
@@ -263,11 +232,7 @@ namespace AutoBlueprint::Appearance
 		case ESlateColorStylingMode::UseColor_Specified:
 			return A.GetSpecifiedColor() == B.GetSpecifiedColor();
 		case ESlateColorStylingMode::UseColor_ColorTable:
-		{
-			FString TableName;
-
-			return A == B && A.FindTableName(TableName);
-		}
+			return A == B;
 		case ESlateColorStylingMode::UseColor_Foreground:
 		case ESlateColorStylingMode::UseColor_Foreground_Subdued:
 		case ESlateColorStylingMode::UseColor_UseStyle:
@@ -275,6 +240,17 @@ namespace AutoBlueprint::Appearance
 		default:
 			return false;
 		}
+	}
+
+	bool IsTableColor(const FSlateColor& Color)
+	{
+		return FBrushColorIdentity(Color).Rule() == ESlateColorStylingMode::UseColor_ColorTable;
+	}
+
+	FString TableError()
+	{
+		return Ui(TEXT("UNSUPPORTED_COLOR_TABLE: UE 5.3.2 cannot reliably copy or save Slate table references. Use fixed RGBA."),
+			TEXT("UNSUPPORTED_COLOR_TABLE：UE 5.3.2 无法可靠复制或保存色表引用。请改用固定 RGBA。"));
 	}
 
 	bool IsFixedColor(const FSlateColor& Color)
@@ -298,20 +274,7 @@ namespace AutoBlueprint::Appearance
 			Object.SetStringField(Name, TEXT("UseStyle"));
 			return true;
 		case ESlateColorStylingMode::UseColor_ColorTable:
-		{
-			FString TableName;
-
-			if (!Identity.FindTableName(TableName))
-			{
-				return false;
-			}
-
-			const auto Encoded = MakeShared<FJsonObject>();
-
-			Encoded->SetStringField(TEXT("color_table"), TableName);
-			Object.SetObjectField(Name, Encoded);
-			return true;
-		}
+			return false;
 		case ESlateColorStylingMode::UseColor_Specified:
 		{
 			const FLinearColor C = Color.GetSpecifiedColor();
@@ -361,6 +324,20 @@ namespace AutoBlueprint::Appearance
 		LayoutTemplate::FResourceReferences& References, FString* ColorError)
 	{
 		const auto Object = MakeShared<FJsonObject>();
+		const bool bTint = !Base || !SameColor(Brush.TintColor, Base->TintColor);
+		const bool bOutlineColor = !Base || !SameColor(Brush.OutlineSettings.Color, Base->OutlineSettings.Color);
+		const bool bTableTint = bTint && IsTableColor(Brush.TintColor);
+
+		if (bTableTint || (bOutlineColor && IsTableColor(Brush.OutlineSettings.Color)))
+		{
+			if (ColorError)
+			{
+				*ColorError = FString(bTableTint ? TEXT(".tint - ") : TEXT(".outline_settings.color - ")) + TableError();
+			}
+
+			return nullptr;
+		}
+
 		const UObject* Asset = Brush.GetResourceObject();
 
 		if (!Base || Asset != Base->GetResourceObject())
@@ -411,12 +388,11 @@ namespace AutoBlueprint::Appearance
 			return nullptr;
 		}
 
-		if ((!Base || !SameColor(Brush.TintColor, Base->TintColor)) && !WriteColor(*Object, TEXT("tint"), Brush.TintColor))
+		if (bTint && !WriteColor(*Object, TEXT("tint"), Brush.TintColor))
 		{
 			if (ColorError)
 			{
-				*ColorError = FString(TEXT(".tint")) + Ui(TEXT(" - Cannot preserve Slate color rule, table entry or value."),
-					TEXT(" 无法保留 Slate 颜色规则、色表项或颜色值。"));
+				*ColorError = FString(TEXT(".tint")) + Ui(TEXT(" - Cannot preserve Slate color."), TEXT(" 无法保留 Slate 颜色。"));
 			}
 
 			return nullptr;
@@ -437,12 +413,11 @@ namespace AutoBlueprint::Appearance
 			return nullptr;
 		}
 
-		if ((!Base || !SameColor(Outline.Color, Base->OutlineSettings.Color)) && !WriteColor(*Settings, TEXT("color"), Outline.Color))
+		if (bOutlineColor && !WriteColor(*Settings, TEXT("color"), Outline.Color))
 		{
 			if (ColorError)
 			{
-				*ColorError = FString(TEXT(".outline_settings.color")) + Ui(TEXT(" - Cannot preserve Slate color rule, table entry or value."),
-					TEXT(" 无法保留 Slate 颜色规则、色表项或颜色值。"));
+				*ColorError = FString(TEXT(".outline_settings.color")) + Ui(TEXT(" - Cannot preserve Slate color."), TEXT(" 无法保留 Slate 颜色。"));
 			}
 
 			return nullptr;

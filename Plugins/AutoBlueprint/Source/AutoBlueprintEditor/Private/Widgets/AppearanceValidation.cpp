@@ -7,7 +7,6 @@
 #include "Internationalization/StringTableCore.h"
 #include "Internationalization/StringTableRegistry.h"
 #include "Layout/LayoutSpec.h"
-#include "Styling/StyleColors.h"
 #include "UObject/SoftObjectPath.h"
 #include "UObject/UnrealType.h"
 #include "Widgets/InstanceProperties/PropertyTypes.h"
@@ -47,17 +46,6 @@ namespace AutoBlueprint::Appearance
 				const FString FieldPath = Path + TEXT(".") + Pair.Key;
 				const FString& Alias = Pair.Value->String;
 				const bool bTable = Pair.Key == TEXT("string_table");
-
-				if (Pair.Key == TEXT("color_table"))
-				{
-					const UEnum* Colors = StaticEnum<EStyleColor>();
-					const int64 Index = Colors->GetValueByNameString(Alias);
-
-					if (Index < 0 || Index >= int64(EStyleColor::MAX) || !Colors->GetNameStringByValue(Index).Equals(Alias, ESearchCase::CaseSensitive))
-					{
-						Error(Node, FieldPath, TEXT("INVALID_VALUE"), Ui(TEXT("Unknown Slate style color."), TEXT("未知的 Slate 样式颜色。")));
-					}
-				}
 
 				if (!bTable && Pair.Key != TEXT("resource"))
 				{

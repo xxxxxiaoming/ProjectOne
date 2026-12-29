@@ -2,15 +2,14 @@
 
 每次交付前逐项判断「涉及 / 不涉及」。涉及的条目按检查步骤回归，报告实测结果、跳过原因和待本地 QA 项。新条目须有 QA 证据，记录复现条件、确证范围及下一次的判定标准。以各阶段原始验收表为准，本文不代替验收。
 
-## 1. 色表引用被写成固定色 · 修复待 QA
+## 1. 色表引用被写成固定色 · 932acda 专项复测通过
 
 - **证据**　实例属性第三阶段，`62bd5f8` 在 UE 5.3.2 Win64 编译通过。D3D12 的 `NativeAppearance` 多次在 `WidgetStyle.Disabled.TintColor.SpecifiedColor.R` 失败。三次隔离诊断均为导出前引用 Panel，JSON 仅有 RGBA，重建后变成固定色。
 - **确证原因**　5.3.2 的 `SlateColor.h` 第 89–93、136–154、178–182 行显示，公开相等比较包含原始 SpecifiedColor。表项引用的该字段没有颜色语义，可能与新建候选不同。旧逻辑匹配失败后，IsColorSpecified 仍为真，GetSpecifiedColor 返回解析色，导致引用丢失。
-- **修复**　仅在副本上把色表规则未使用的 SpecifiedColor 设为同一值，保留真实规则，用公开相等比较识别合法表项。Tint、描边、实例差异和临时树校验共用处理。未知规则或无法识别的表项拒绝写入。
-- **检查**　按[实例属性验收第 4.3 节](WidgetInstanceProperties-Validation.md#43-第三阶段--brush-与-ftext)运行 `AutoBlueprint.InstanceProperties.NativeAppearance` 和 `BrushColorIdentity`。不同原始通道的同一 Panel 应保留 `{"color_table":"Panel"}`。相同显示值的固定色、其他表项均不能与 Panel 合并。改变按钮边距仍须导致还原失败。
-- **单独验证持久化**　ColorTableId 未标记 UPROPERTY。保存前在调试器记录按钮与组件的 Tint、描边规则和表项。保存后、卸载重载及重启后分别导出，核对同一组字段。记录首次发生变化的环节。内存往返通过不能证明跨包或重载保真。
+- **修复**　`932acda` 修复内存中错误降级为固定色的问题，原 NativeAppearance 和 BrushColorIdentity 专项复测通过。后续方案 A 取消表名读写，仍保留规则和默认值比较。
+- **检查**　同显示值的固定色与色表不能合并。显式引用应拒绝，原 JSON 字节不变。按钮边距和画刷尺寸变化仍须阻止错误还原。
 
-## 2. 首轮色表修复编译失败 · 修复待 QA
+## 2. 首轮色表修复编译失败 · 932acda 专项复测通过
 
 - **证据**　第三阶段首轮未提交补丁在 Win64 Development Editor 编译时报 `BrushValue.cpp(221) C2248`，退出码 6，自动化未运行。QA 本地日志为 `Saved/IP3-RoundedBox-20261228/Final/Build.log`。
 - **确证原因与修复**　安装版 `SlateColor.h` 第 234–243 行中，SpecifiedColor 和 ColorUseRule 为 protected，ColorTableId 为 private，且无反射字段或公开 getter。已移除派生类直接读取私有成员的代码。
@@ -46,3 +45,13 @@
 
 - **证据**　[实例属性验收第 5 节](WidgetInstanceProperties-Validation.md#5-检查记录与本地验收)第二阶段 Windows 索引脚本 13 项中 12 项通过，符号链接用例因权限跳过，目录联接补验越界拒绝通过。
 - **检查**　在隔离目录运行 `asset_index_test.py`，分别记录原用例与补验。两种路径均应拒绝越界。环境跳过保留原状态，不能计为产品缺陷或原用例通过。
+
+## 9. 编译复制与冷启动丢失色表项 · 引擎原生限制
+
+- **证据**　HappyMY7 独立工程 `PanelProbe_53_1229` 未加载插件。SaveProbe.log 中 Panel/Panel 复制后及编译生成树变为 SelectParent/User16，ColdProbe.log 中变为 AccentPurple/User16。固定红色保留。
+- **原因**　UE 5.3.2 的 ColorTableId 不参与常规属性序列化。把 Panel 读入预设 Black、Select 的目标，分别仍为 Black、Select。具体错误枚举值不可预测。
+- **检查**　引擎缺陷尚在。方案 A 从输入及写出端拒绝显式色表，复核普通 Button 和仅修改 Normal 的往返，检查旧源文件和独立导出保护。升级引擎时单独复测复制、模板、生成树和冷启动。
+
+## 10. 保存进程退出时资产索引 Flush 崩溃 · 待排查
+
+- v2 保存卸载进程写完报告后访问冲突，退出 3，见 `IP3-BrushColorIdentity-v2-20261228/Panel-SaveReload.log`。与色表问题的关系未确认。保留进程退出码和调用栈，报告生成不能代替正常退出。

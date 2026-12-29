@@ -75,7 +75,13 @@ namespace AutoBlueprint::LayoutTemplate
 		const FSlateFontInfo& Font = Text.GetFont();
 		const FByteProperty* Justification = FindFProperty<FByteProperty>(Text.GetClass(), TEXT("Justification"));
 
-		if (!Justification || !Text.GetColorAndOpacity().IsColorSpecified())
+		if (Appearance::IsTableColor(Text.GetColorAndOpacity()))
+		{
+			Error = TEXT("ColorAndOpacity - ") + Appearance::TableError();
+			return false;
+		}
+
+		if (!Justification || !Appearance::IsFixedColor(Text.GetColorAndOpacity()))
 		{
 			Error = Ui(TEXT("Cannot read Justification or ColorAndOpacity."), TEXT("无法读取 Justification 或 ColorAndOpacity。"));
 			return false;
@@ -217,6 +223,7 @@ namespace AutoBlueprint::LayoutTemplate
 				|| !WriteBrush(*States, TEXT("pressed"), Style.Pressed, Default.Pressed, References, Error)
 				|| !WriteBrush(*States, TEXT("disabled"), Style.Disabled, Default.Disabled, References, Error))
 			{
+				Error = TEXT("style.") + Error;
 				return false;
 			}
 

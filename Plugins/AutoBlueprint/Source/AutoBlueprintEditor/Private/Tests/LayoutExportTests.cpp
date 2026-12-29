@@ -7,6 +7,8 @@
 #include "Blueprint/UserWidget.h"
 #include "Blueprint/WidgetBlueprintGeneratedClass.h"
 #include "Blueprint/WidgetTree.h"
+#include "Components/Button.h"
+#include "Styling/StyleColors.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/ProgressBar.h"
@@ -87,6 +89,19 @@ bool FAutoBlueprintLayoutExportTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("Reject traversal"), AutoBlueprint::ExportNewLayout(*Source.Get(), TEXT("UIBlueprintLayouts/../") + Name + TEXT(".json"), Target, Manual, Error));
 	TestFalse(TEXT("Reject existing package"), AutoBlueprint::ExportNewLayout(*Source.Get(), Relative, SourcePath, Manual, Error));
 	TestFalse(TEXT("Reject invalid package"), AutoBlueprint::ExportNewLayout(*Source.Get(), Relative, TEXT("/Game/Other/WBP_Test"), Manual, Error));
+
+	UButton* Explicit = Tree->ConstructWidget<UButton>(UButton::StaticClass(), TEXT("ExplicitTable"));
+	FButtonStyle ExplicitStyle = Explicit->GetStyle();
+
+	ExplicitStyle.Hovered.OutlineSettings.Color = FSlateColor(EStyleColor::Panel);
+	Explicit->SetStyle(ExplicitStyle);
+	Page->AddChild(Explicit);
+	Package->SetDirtyFlag(false);
+	TestFalse(TEXT("Reject table outline"), AutoBlueprint::ExportNewLayout(*Source.Get(), Relative, Target, Manual, Error));
+	TestTrue(TEXT("Identify outline"), Error.Contains(TEXT("ExplicitTable")) && Error.Contains(TEXT("hovered.outline_settings.color")));
+	TestFalse(TEXT("No partial layout"), Files.FileExists(*Full));
+	TestFalse(TEXT("Source stays clean"), Package->IsDirty());
+	Page->RemoveChild(Explicit);
 
 	UProgressBar* Progress = Tree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass(), TEXT("UnsupportedProgress"));
 

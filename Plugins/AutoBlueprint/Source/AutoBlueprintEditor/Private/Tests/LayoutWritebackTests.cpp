@@ -4,6 +4,8 @@
 
 #include "AutoBlueprintLibrary.h"
 #include "Blueprint/WidgetTree.h"
+#include "Components/Button.h"
+#include "Styling/StyleColors.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/ProgressBar.h"
@@ -182,6 +184,49 @@ bool FAutoBlueprintLayoutWritebackTest::RunTest(const FString& Parameters)
 	TArray<uint8> After;
 
 	if (!FFileHelper::LoadFileToArray(Before, *Full))
+	{
+		return false;
+	}
+
+	UButton* Native = Tree->ConstructWidget<UButton>(UButton::StaticClass(), TEXT("NativeButton"));
+
+	Page->AddChild(Native);
+	if (!TestTrue(TEXT("Plain button inherits defaults"), WriteAndRead()))
+	{
+		return false;
+	}
+
+	FButtonStyle Modified = Native->GetStyle();
+
+	Modified.Normal.TintColor = FSlateColor(FLinearColor::Red);
+	Native->SetStyle(Modified);
+	if (!TestTrue(TEXT("Single state inherits remaining defaults"), WriteAndRead()) || !FFileHelper::LoadFileToArray(Before, *Full))
+	{
+		return false;
+	}
+
+	Modified.Normal.TintColor = FSlateColor(EStyleColor::Panel);
+	Native->SetStyle(Modified);
+	Blueprint->GetOutermost()->SetDirtyFlag(false);
+	TestFalse(TEXT("Reject table on bound button"), AutoBlueprint::OverwriteBoundLayout(*Blueprint, Relative, Error));
+	TestTrue(TEXT("Bound source intact"), Error.Contains(TEXT("UNSUPPORTED_COLOR_TABLE"))
+		&& FFileHelper::LoadFileToArray(After, *Full) && After == Before);
+	Page->RemoveChild(Native);
+
+	const FString Legacy = Source.Replace(TEXT("\"width_override\":42"), TEXT("\"brush\":{\"tint\":{\"color_table\":\"Panel\"}}"))
+		.Replace(TEXT("\"SizeBox\""), TEXT("\"Border\""));
+	TArray<uint8> LegacyBytes;
+
+	if (!FFileHelper::SaveStringToFile(Legacy, *Full) || !FFileHelper::LoadFileToArray(LegacyBytes, *Full))
+	{
+		return false;
+	}
+
+	Blueprint->GetOutermost()->SetDirtyFlag(false);
+	TestFalse(TEXT("Block legacy source even after widget removal"), AutoBlueprint::OverwriteBoundLayout(*Blueprint, Relative, Error));
+	TestTrue(TEXT("Legacy bytes intact"), Error.Contains(TEXT("UNSUPPORTED_COLOR_TABLE"))
+		&& FFileHelper::LoadFileToArray(After, *Full) && After == LegacyBytes);
+	if (!FFileHelper::SaveArrayToFile(Before, *Full))
 	{
 		return false;
 	}

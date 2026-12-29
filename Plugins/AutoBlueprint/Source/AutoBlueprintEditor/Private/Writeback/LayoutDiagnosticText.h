@@ -8,6 +8,11 @@ namespace AutoBlueprint
 	// Keep diagnostic codes and property paths searchable in either editor language.
 	inline FString LayoutDiagnosticText(const FAutoBlueprintDiagnostic& Diagnostic)
 	{
+		if (Diagnostic.Code == TEXT("UNSUPPORTED_COLOR_TABLE"))
+		{
+			return Diagnostic.Code + TEXT(" ") + Diagnostic.WidgetName + TEXT(" ") + Diagnostic.JsonPath + TEXT(" ") + Diagnostic.Message;
+		}
+
 		static const TMap<FString, FString> Chinese = {
 			{TEXT("ASSET_ALREADY_EXISTS"), TEXT("目标资产已存在，请使用新包名。")},
 			{TEXT("BUILD_WIDGET_NOT_IMPLEMENTED"), TEXT("尚不支持生成此控件。")},

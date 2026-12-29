@@ -282,7 +282,7 @@ namespace AutoBlueprint::LayoutTemplate
 			LayoutProperties(*Props, *Widget);
 			if (!WriteWidgetPropertiesToJson(Node, *Props, *Widget, References, Error))
 			{
-				Error = Path + Ui(TEXT(" - "), TEXT("：")) + Error;
+				Error = Widget->GetName() + TEXT(" ") + Path + Ui(TEXT(" - "), TEXT("：")) + Error;
 				return false;
 			}
 

@@ -51,6 +51,8 @@
 
 ## 4. 第三阶段 · 完整 Brush 与 FText
 
+方案 A 修正范围为 Brush 颜色。取消显式色表，保留固定颜色、HDR 与三种动态规则。回归须覆盖资源导入前拒绝、旧布局保护、默认继承、组件差异、编译及冷启动。验收依据见 Validation 第 5 节补验。
+
 1. 对照 UE 5.3.2 公共头文件、反射和 Designer 建立 Brush 可编辑字段清单。逐项列出默认值、序列化、还原方法和测试。盘点原生 Brush 使用点，旧版 Image/Box、按钮各状态及已有 Tint 和 Margin 案例作为兼容基线。
 2. 在统一类型处理入口实现 Brush 全部可编辑字段及递归差异。接入 `WidgetBuildHandlers`、`Writeback/WidgetAppearance`、资源收集和还原比较。覆盖引用替换、清空、无资源以及 UI 材质。已有组件的尺寸与新建原生贴图 Brush 的默认行为分别处理。
 3. 同步扩展原生 TextBlock 与组件 FText。实现普通字符串、显式 Namespace/Key/Source、String Table 别名及 Key。读取源身份并校验表条目，避免将当前语言显示文本固化。将 `U_` 约定记入 Agent 使用说明，插件不处理前缀。

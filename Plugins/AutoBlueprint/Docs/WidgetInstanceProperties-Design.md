@@ -162,9 +162,9 @@ Python 查询工具保留旧条件，扩展 `--material-domain UI`、`--type Str
 | Color / Width | color 使用下述颜色写法，width 为非负数 | 默认轮廓颜色按引擎构造，宽度 0。检查仅改宽度 |
 | bUseBrushTransparency | use_brush_transparency 为布尔值 | 默认 false，测试开关与透明度 |
 
-颜色可写旧版 0–1 RGBA 数组，超出该范围用 `{"specified":[2,0,0,1]}`。动态规则写 `"Foreground"`、`"SubduedForeground"`、`"UseStyle"` 或 `{"color_table":"Panel"}`，表项使用 EStyleColor 的真实枚举名。Tint 和描边颜色按 Slate 颜色规则比较。仅固定色比较 RGBA，颜色表引用在本地副本上统一不参与显示的 SpecifiedColor，再用公开相等运算与合法 EStyleColor 候选比较，导出保留枚举名。即使当前主题下显示相同，固定色、不同表项和不同动态规则仍是不同的覆盖值。无法表达的规则或无效表项阻止写入。
+Brush 的 tint 和 outline_settings.color 可用 0–1 RGBA 数组、有限浮点数对象 `{"specified":[2,0,0,1]}`、`"Foreground"`、`"SubduedForeground"` 或 `"UseStyle"`。方案 A 取消 `color_table`。已关联源文件也在重建树之前检查，遇到旧配置必须先由用户改写。禁止根据当前主题自动转换。
 
-UE 5.3.2 的 ColorTableId 是未反射的私有成员。保存、卸载重载后能否保留表项须由[本地 QA 单独验证](BugWall.md)，不能从当前主题的 RGBA 反推原表项。
+UE 5.3.2 原生复制与持久化无法可靠保留 ColorTableId，见 [BugWall 第 9 项](BugWall.md)。比较只在副本规范化色表规则的非活动通道，以公开相等运算检查引用，不解析表名。原生 Brush 与类默认值相同才省略整个 Brush，组件只输出相对类默认值的差异。任何需要写出的色表引用使整份导出或回写失败，保真复核仍检查重建结果。若 UE 已把引用改成默认值且没有原始配置，无法恢复或区分历史操作。
 
 组件从当前值开始逐字段应用，导出按具体类默认值递归省略相同字段。原生笔刷显式设置后按完整值导出。未提供笔刷时保持控件默认样式。
 

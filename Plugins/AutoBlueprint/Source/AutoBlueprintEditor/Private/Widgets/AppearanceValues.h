@@ -27,6 +27,8 @@ namespace AutoBlueprint
 		FSlateBrush ReadBrush(const FLayoutValue& Value, const FResolvedResources& Resources,
 			const FSlateBrush& Base, bool bInstance = false);
 		bool SameText(const FText& A, const FText& B);
+		bool IsTableColor(const FSlateColor& Color);
+		FString TableError();
 		bool IsFixedColor(const FSlateColor& Color);
 		FSlateBrush BrushForComparison(FSlateBrush Copy);
 		bool SameBrush(const FSlateBrush& A, const FSlateBrush& B);

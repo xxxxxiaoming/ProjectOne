@@ -115,6 +115,8 @@ AutoBlueprint.GenerateFromFile UIBlueprintLayouts/instance_amounts.layout.json
 
 ### 4.3 第三阶段 · Brush 与 FText
 
+方案 A 补验时，在原生状态、组件 Tint 和描边分别输入 Panel 和未知表名，并保留待导入 PNG。确认报 UNSUPPORTED_COLOR_TABLE、无新包。给已关联和独立蓝图手动设置色表，检查保存成功、拒绝弹窗及日志、原文件逐字节不变或目标不存在。再用含旧引用的源文件删除对应控件后复测。普通按钮及只改 Normal 应可往返。
+
 使用独立的 Win64 副本。记录提交 SHA，备份共享设置、索引、表明细、布局和已有 QA 资产。记录原 SHA-256。下面的新增检查还没有在云端执行 UE 编译或运行。
 
 1. 关闭编辑器，编译 UE 5.3.2 的 ProjectOneEditor Win64 Development，包含新增的示例父类属性。运行第 1 节全部离线回归。以普通 D3D12 启动，逐组运行第 4.1 节命令，补跑以下各组。记录每组通过、失败、跳过和预期警告。
@@ -126,7 +128,7 @@ AutoBlueprint.GenerateFromFile UIBlueprintLayouts/instance_amounts.layout.json
    Automation RunTests AutoBlueprint.P10
    ```
 
-2. 在 InstanceProperties 组核对 Preflight、RoundTrip、BrushFields、Appearance、NativeAppearance。BrushFields 对照反射字段集合，另查本机 SlateBrush.h、SlateColor.h 和 Designer，逐项核对[映射表](WidgetInstanceProperties-Design.md#51-第三阶段字段映射)。Appearance 验证组件编译保存、卸载重载、身份、差异和还原。NativeAppearance 检查 Button 四态和 TextBlock。InstanceResources 组检查材质域、表类型和 Key。原 RoundTrip 仍预期两次跳过 ClickSounds。
+2. 在 InstanceProperties 组核对 Preflight、RoundTrip、BrushFields、Appearance、NativeAppearance、BrushColorIdentity。BrushFields 对照反射字段集合，另查本机 SlateBrush.h、SlateColor.h 和 Designer，逐项核对[映射表](WidgetInstanceProperties-Design.md#51-第三阶段字段映射)。Appearance 验证组件编译保存、卸载重载、身份、差异和还原。NativeAppearance 检查 Button 四态和 TextBlock。InstanceResources 组检查材质域、表类型和 Key。原 RoundTrip 仍预期两次跳过 ClickSounds。
 3. 按第 4.2 节准备 WBP_DenomButton。在同目录保存 UI 域材质的实例 MI_Panel、字符串表 ST_UI（Confirm 和 Accept 两个 Key 均设源文“确认”）及 400 × 160 贴图。将组件 AmountBrush 默认尺寸设为 200 × 80，默认资源设为非空贴图，圆角设为 8，AmountTitle 设为普通文本。编译、保存可复用按钮并查询索引，两个字段均应为 assignable。为检查运行时显示，可在测试按钮内加 Image 和另一个 TextBlock，在 PreConstruct 将 AmountBrush 和 AmountTitle 分别赋给它们。原 AmountLabel 仍负责面额。
 4. 复制 [instance_appearance.layout.json](../Examples/instance_appearance.layout.json) 到项目 UIBlueprintLayouts，确保目标不存在。执行以下命令。生成后重启并检查 Designer、PIE、模板和类默认值。
 
@@ -172,3 +174,13 @@ AutoBlueprint.GenerateFromFile UIBlueprintLayouts/instance_amounts.layout.json
 | FText 身份、跨包往返与中英文 | ✅ | • 第 4.3 节夹具的 `ST_UI` 中 Confirm、Accept 源文均为“确认”。<br>• 临时编译并加载英文 locres，同一 PIE 实例实际显示过两处“确认”，也实际显示了 `Confirm`、`Accept` 与 `Confirm purchase`。<br>• 在编辑态分别验证关联回写、中英文独立导出和新包再生成。<br>• 落盘保留 `ST_UI` 路径及正确 Key，显式 `Shop/ConfirmPurchase` 源文为“确认购买”，导出不含旧包命名空间，重生成获得新包命名空间。<br>• 空字符串和 `U_本班得分` 往返，`ST_UI.uasset` 三次 SHA-256 一致。<br>• 先在同一进程加载另一份测试 locres 的组合实测曾未显示预期语言，单独新进程的 PIE 双语以及重启后带真实英文显示的独立导出均通过。<br>• 保留 `Supplement.log`、`Final-VisualAndFields.log`、`Fresh-PIE.log`、`IdentityAndResourceChecks.json` 和新鲜进程中英文截图。 |
 | 回写、导出、失败保护及清理 | ✅ | • 实际保存关联蓝图，向保存监听器返回 No 时原 JSON 字节一致，返回 Yes 后写入描边宽度。<br>• 关联回写与无关联独立导出均能以新包再生成，同一 `MI_Panel` 与 `ST_UI` 各声明一次，改宽度仅写宽度，清空资源保留 `null`。<br>• 只读文件、ProgressBar 和未保存资源保护通过，失败保持原布局或无导出文件。<br>• 已核验原项目 22 个受保护文件的 SHA-256 和原 Git 改动，已清理本轮两个隔离副本及临时资产，保留备份、98 份生成报告及日志。<br>• 证据见 `Modal.log`、`BoundAfterModalYes.json`、`ClearExport.json`、`PlainAndWidth.json`、`Original-After.json` 和 `Cleanup.json`。 |
 | P4、P7、P9 视觉回归及 NullRHI 数据 | ✅ | • D3D12 实际 Designer 与 PIE 取证，运行视口 882×460、DPI 0.444，字体 Roboto 和 DroidSansFallback。<br>• P4 在 960×640 核对中文、图片、九宫格及按钮四态。<br>• P7 核对面额/确认可按与商品禁用，1024×1536、1080×1920 两张 PIE 截图与第三阶段前 `86d8d30` 对应式样 SHA-256 一致，标题与计时重叠在基线也存在。<br>• P9 两页 Caption 分别正确。<br>• 首轮测试夹具未得到点击计数且结算脚本路径未随交付，使用仓库 `Page.lua` 并经 Slate 按钮模拟点击复跑，分别显示 2 和 1。<br>• P4 首轮 D3D12 5/5，独立 NullRHI 5/5（均退出 0、0 跳过），8×8 贴图 Brush 序列化重载断言通过，本轮未复现 `Brush.ImageSize.X`。<br>• 证据见 `Visual.log`、`Fresh-PIE.log`、`P7-PixelComparison.json`、`Groups/P4-NullRHI.log` 与 `Final-PIE-*.png`。 |
+
+#### 第三阶段方案 A 补验（HappyMY7，2026-12-29）
+
+原表保留调整前的结果。原生缺陷由未加载插件的 PanelProbe 独立复现，见 BugWall 第 9 项。现在验收拒绝显式色表和文件保护，不再要求保存色表引用。
+
+- ✅ 复测通过 UE 5.3.2 Win64 Development Editor 与 UnLua 2.3.6。新增测试首轮变量 Edited 重名，改名后编译退出 0。隔离目录 `AB53A` 的 build.txt、offline.txt 记录构建及 Python 7、Lua 8 个脚本全部通过。
+- ✅ 复测通过 D3D12 37 项，33 项无警告，4 项带警告，0 失败、0 未运行，进程退出 0。InstanceProperties 6、InstanceResources 2、AssetIndex 3、LayoutWriteback 2，P2/P4/P5/P6/P8/P9/P10 分别 4/5/4/5/2/2/2。见 `Saved/ReportFinal/index.json`、`runFinal.log`。
+- ✅ 复测通过 原生按钮默认及只改 Normal 可往返。显式 Tint、描边、组件引用被拒绝，PNG 与目标包未创建。回写拒绝前后直接比较整个字节数组，含已删除控件的旧配置保持原样，独立导出无文件。
+- ✅ 复测通过 隔离探针 SaveA.log、ColdA.log。固定红色、HDR 描边、Foreground、SubduedForeground、UseStyle 在按钮模板及生成树保存、卸载重载和另一进程冷启动后均符合预期。
+- 本轮未重做手工弹窗、Designer/PIE 视觉与中英文切换，未复现旧 Flush 崩溃。保留历史证据，等待最终确认。

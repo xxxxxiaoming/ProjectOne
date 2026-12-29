@@ -370,6 +370,12 @@ bool FAutoBlueprintAppearanceTest::RunTest(const FString& Parameters)
 		TestFalse(Invalid, ValidateLayoutJson(Json.Replace(Marker, Invalid), Layout).bValid);
 	}
 
+	const FString TableInput = Json.Replace(Marker, TEXT(R"json("AmountBrush":{"tint":{"color_table":"Panel"}})json"));
+	const auto TableCheck = ValidateLayoutJson(TableInput, Layout);
+
+	TestTrue(TEXT("Reject valid table name on component"), !TableCheck.bValid && !TableCheck.Diagnostics.IsEmpty()
+		&& TableCheck.Diagnostics[0].Code == TEXT("UNSUPPORTED_COLOR_TABLE"));
+
 	const FText First = FText::ChangeKey(TEXT("Shop"), TEXT("Buy"), FText::FromString(TEXT("Confirm")));
 	const FText Second = FText::ChangeKey(TEXT("Shop"), TEXT("Accept"), FText::FromString(TEXT("Confirm")));
 
@@ -424,6 +430,15 @@ bool FAutoBlueprintAppearanceTest::RunTest(const FString& Parameters)
 	}
 
 	FResolvedResources Empty;
+	FSlateBrush* Live = BrushField->ContainerPtrToValuePtr<FSlateBrush>(Button);
+	const FSlateBrush Backup = *Live;
+
+	Live->OutlineSettings.Color = FSlateColor(EStyleColor::Panel);
+	TestFalse(TEXT("A component table fails the whole layout"), LayoutTemplate::ExportTree(*Document, Page->WidgetTree->RootWidget, Error, Report));
+	TestTrue(TEXT("Component diagnostic"), Error.Contains(TEXT("AmountBrush.outline_settings.color")) && Error.Contains(TEXT("UNSUPPORTED_COLOR_TABLE")));
+	*Live = Backup;
+	Error.Reset();
+
 	const FString Patch = Json.Replace(Marker, TEXT(R"json("AmountBrush":{"resource":null,"outline_settings":{"width":5}})json"));
 
 	if (!TestTrue(TEXT("Validate partial override"), ValidateLayoutJson(Patch.Replace(TEXT("WBP_Amounts"), TEXT("WBP_Patch")), Layout).bValid))
@@ -485,7 +500,7 @@ bool FAutoBlueprintNativeAppearanceTest::RunTest(const FString& Parameters)
 			"normal":{"draw_as":"Box","margin":[0.1,0.1,0.1,0.1],"tint":[1,1,1,1]},
 			"hovered":{"draw_as":"Border","tint":"SubduedForeground","mirroring":"Both"},
 			"pressed":{"draw_as":"RoundedBox","outline_settings":{"width":1,"color":"UseStyle"}},
-			"disabled":{"draw_as":"NoDrawType","tint":{"color_table":"Panel"}}}},
+			"disabled":{"draw_as":"NoDrawType","tint":"Foreground"}}},
 			"children":[{"type":"TextBlock","name":"Label","is_variable":false,"slot":{"type":"Button"},
 			"properties":{"text":{"namespace":"Shop","key":"Apply","source":"Apply"}}}]}})json"), *Target);
 	FLayoutSpec Layout;
@@ -510,8 +525,18 @@ bool FAutoBlueprintNativeAppearanceTest::RunTest(const FString& Parameters)
 	const auto Style = Root->GetObjectField(TEXT("properties"))->GetObjectField(TEXT("style"));
 	const auto Label = Root->GetArrayField(TEXT("children"))[0]->AsObject()->GetObjectField(TEXT("properties"))->GetObjectField(TEXT("text"));
 
-	TestTrue(TEXT("Style color table survives"), Style->GetObjectField(TEXT("disabled"))->GetObjectField(TEXT("tint"))
-		->GetStringField(TEXT("color_table")) == TEXT("Panel"));
+	TestTrue(TEXT("Foreground survives"), Style->GetObjectField(TEXT("disabled"))->GetStringField(TEXT("tint")) == TEXT("Foreground"));
+
+	for (const TCHAR* Entry : {TEXT("Panel"), TEXT("InvalidName")})
+	{
+		FLayoutSpec Invalid;
+		const FString Table = FString::Printf(TEXT("{\"color_table\":\"%s\"}"), Entry);
+		const auto Check = ValidateLayoutJson(Json.Replace(TEXT("\"Foreground\""), *Table), Invalid);
+
+		TestTrue(TEXT("Reject explicit table before generation"), !Check.bValid && !Check.Diagnostics.IsEmpty()
+			&& Check.Diagnostics[0].Code == TEXT("UNSUPPORTED_COLOR_TABLE") && Check.Diagnostics[0].WidgetName == TEXT("Action"));
+	}
+
 	TestTrue(TEXT("Source and key survive"), Label->GetStringField(TEXT("key")) == TEXT("Apply")
 		&& Label->GetStringField(TEXT("source")) == TEXT("Apply") && Label->GetStringField(TEXT("namespace")) == TEXT("Shop"));
 
@@ -525,7 +550,8 @@ bool FAutoBlueprintNativeAppearanceTest::RunTest(const FString& Parameters)
 		return false;
 	}
 
-	FButtonStyle Edited = Action->GetStyle();
+	const FButtonStyle OriginalStyle = Action->GetStyle();
+	FButtonStyle Edited = OriginalStyle;
 	const FLinearColor Sentinel(0.125f, 0.25f, 0.5f, 0.75f);
 
 	*Raw->ContainerPtrToValuePtr<FLinearColor>(&Edited.Disabled.TintColor) = Sentinel;
@@ -534,13 +560,16 @@ bool FAutoBlueprintNativeAppearanceTest::RunTest(const FString& Parameters)
 	LayoutTemplate::FResourceReferences References;
 	const auto Encoded = Appearance::WriteBrush(Action->GetStyle().Disabled, nullptr, References);
 
-	TestTrue(TEXT("Inactive channels cannot flatten Panel"), Encoded && Encoded->AsObject()->HasTypedField<EJson::Object>(TEXT("tint"))
-		&& Encoded->AsObject()->GetObjectField(TEXT("tint"))->GetStringField(TEXT("color_table")) == TEXT("Panel"));
-	TestTrue(TEXT("Inactive channels do not change button fidelity"), VerifyLayoutFidelity(*Action, Restored, Error, Report));
+	TestTrue(TEXT("Inactive channels cannot flatten Foreground"), Encoded && Encoded->AsObject()->GetStringField(TEXT("tint")) == TEXT("Foreground"));
+
 	const FButtonStyle& AfterComparison = Action->GetStyle();
 
 	TestTrue(TEXT("Comparison leaves source storage unchanged"),
 		*Raw->ContainerPtrToValuePtr<FLinearColor>(&AfterComparison.Disabled.TintColor) == Sentinel);
+
+	Edited = OriginalStyle;
+	Action->SetStyle(Edited);
+	TestTrue(TEXT("Unmodified style still matches"), VerifyLayoutFidelity(*Action, Restored, Error, Report));
 
 	FButtonStyle ChangedPadding = Edited;
 
@@ -550,32 +579,12 @@ bool FAutoBlueprintNativeAppearanceTest::RunTest(const FString& Parameters)
 	Action->SetStyle(Edited);
 	Error.Reset();
 
-	// Reproduce the former lossy export after the positive round trip. A matching
-	// display color must still fail fidelity when the Disabled tint loses its rule.
-	const FLinearColor Resolved = FSlateColor(EStyleColor::Panel).GetSpecifiedColor();
-	const auto* States = Restored.Root.Properties.Fields.Find(TEXT("style"));
-	const auto* Disabled = States ? (*States)->Fields.Find(TEXT("disabled")) : nullptr;
-	const auto* Tint = Disabled ? (*Disabled)->Fields.Find(TEXT("tint")) : nullptr;
-
-	if (!TestTrue(TEXT("Disabled tint retained for reconstruction"), Tint && (*Tint)->Fields.Contains(TEXT("color_table"))))
-	{
-		return false;
-	}
-
-	FLayoutValue& DisabledTint = **Tint;
-
-	DisabledTint.Fields.Reset();
-	DisabledTint.Kind = ELayoutValueKind::Array;
-
-	for (float Channel : {Resolved.R, Resolved.G, Resolved.B, Resolved.A})
-	{
-		FLayoutValue& Item = DisabledTint.Elements.AddDefaulted_GetRef();
-
-		Item.Kind = ELayoutValueKind::Number;
-		Item.Number = Channel;
-	}
-
-	TestFalse(TEXT("Disabled tint flattened to identical RGBA fails fidelity"),
+	Edited.Disabled.TintColor = FSlateColor(EStyleColor::Panel);
+	Action->SetStyle(Edited);
+	TestFalse(TEXT("Explicit table blocks entire tree"), LayoutTemplate::ExportTree(*Document, Tree->RootWidget, Error, Report));
+	TestTrue(TEXT("Identifies unsupported field"), Error.Contains(TEXT("UNSUPPORTED_COLOR_TABLE")) && Error.Contains(TEXT("disabled.tint")));
+	Error.Reset();
+	TestFalse(TEXT("Disabled table cannot replace Foreground"),
 		VerifyLayoutFidelity(*Tree->RootWidget, Restored, Error, Report));
 	TestTrue(TEXT("Fidelity identifies the button style"), Error.Contains(TEXT("WidgetStyle")));
 	return true;
@@ -621,19 +630,14 @@ bool FAutoBlueprintBrushColorIdentityTest::RunTest(const FString& Parameters)
 	const auto Literal = Appearance::WriteBrush(FixedTint, &Reference, References);
 
 	TestTrue(TEXT("Same reference produces no delta"), Unchanged && Unchanged->AsObject()->Values.IsEmpty());
-	TestTrue(TEXT("Only tint changed to Panel"), Tint && Tint->AsObject()->Values.Num() == 1
-		&& Tint->AsObject()->GetObjectField(TEXT("tint"))->GetStringField(TEXT("color_table")) == TEXT("Panel"));
-	TestTrue(TEXT("Only outline changed to Panel"), Outline && Outline->AsObject()->Values.Num() == 1
-		&& Outline->AsObject()->GetObjectField(TEXT("outline_settings"))->GetObjectField(TEXT("color"))
-			->GetStringField(TEXT("color_table")) == TEXT("Panel"));
-	TestTrue(TEXT("Table id changes survive"), Other && Other->AsObject()->GetObjectField(TEXT("tint"))
-		->GetStringField(TEXT("color_table")) == TEXT("Background"));
+	TestFalse(TEXT("Reject explicit tint"), Tint.IsValid());
+	TestFalse(TEXT("Reject explicit outline"), Outline.IsValid());
+	TestFalse(TEXT("Reject changed table id"), Other.IsValid());
 
-	FSlateBrush OtherSize = Reference;
+	FSlateBrush Larger = Reference;
 
-	OtherSize.ImageSize = FVector2D(123, 456);
-	TestFalse(TEXT("Color comparison preserves image size checks"), Appearance::SameBrush(Reference, OtherSize));
-
+	Larger.ImageSize.X += 1;
+	TestFalse(TEXT("Color comparison preserves image size checks"), Appearance::SameBrush(Reference, Larger));
 	TestTrue(TEXT("Fixed color override remains explicit"), Literal && Literal->AsObject()->HasField(TEXT("tint"))
 		&& (Literal->AsObject()->HasTypedField<EJson::Array>(TEXT("tint"))
 			|| Literal->AsObject()->GetObjectField(TEXT("tint"))->HasField(TEXT("specified"))));
