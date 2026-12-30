@@ -1,6 +1,6 @@
 # AutoBlueprint 开发进度
 
-**Widget Instance Properties 第三阶段方案 A 已做本地专项复验，等待 Review 和最终验收。** 第二阶段 6 项通过。第四阶段尚未授权。
+**Widget Instance Properties 前三阶段均已验收通过。** 用户已确认第三阶段按方案 A 验收。保存资产后退出时的索引崩溃已复验通过并关闭。第四阶段尚未授权开发。
 
 ## 1. 分支与版本
 
@@ -16,6 +16,8 @@
 | `1440154` | 第二阶段本地验收记录，4 项通过、2 项未通过 |
 | [885e2fc](https://github.com/xxxxxiaoming/ProjectOne/commit/885e2fc1cf2205cff670a7d3a6975edc1a645552) | 公开 Widget 引用过滤修复及回归测试 |
 | [20ff522](https://github.com/xxxxxiaoming/ProjectOne/commit/20ff522a49a99bbe5d9df246524ab159c13db629) | 第二阶段复验通过，原两项失败已关闭 |
+| `41c2757` / `145bf49` / `b327869` | 第三阶段方案 A 实现、校验职责说明及本地复验 |
+| `25d9be4` / `ebbeaff` | 资产索引退出修复及复验。Win64 编译通过，自动化 12/12，保存、卸载、重载后退出 20/20 |
 
 ## 2. 已完成的开发
 
@@ -33,7 +35,7 @@
 | --- | --- |
 | 一 · 资源索引与管理 | 5 项通过。v2 索引兼容读取 v1，收录材质、材质实例和字符串表，支持离线查询与按类型解析 |
 | 二 · 实例属性核心 | 6 项通过。生成预检、实例赋值、保存重载、索引、回写与独立导出已验收 |
-| 三 · 完整 Brush 与 FText | 方案 A 已复验，取消显式色表引用，待最终确认。覆盖原生及组件 Brush、UI 材质、文本身份和字符串表。无对应本地化文本时由 Agent 按设计使用 U_ 前缀 |
+| 三 · 完整 Brush 与 FText | 已验收。方案 A 拒绝显式 Slate 色表引用。覆盖原生及组件 Brush、UI 材质、文本身份和字符串表。无对应本地化文本时由 Agent 按设计使用 U_ 前缀 |
 | 四 · 复杂属性与类引用 | 未授权。自定义结构、容器和 TSubclassOf。暂不实现 widget_ref |
 
 组件示例见 [三按钮布局](../Examples/instance_amounts.layout.json)。父类位于 [项目测试目录](../../../Source/ProjectOne/AutoBlueprintTests/InstanceAmountExample.h)。默认面额 1，两个覆盖值 5、10。省略继承组件默认值，支持的对象引用允许 null 清空。int64 用十进制字符串，枚举用内部名。
@@ -51,7 +53,8 @@
 ## 5. 接手后先做什么
 
 1. 核对远程 HEAD 和最新验收记录，确认有无后续变更。
-2. 对照第三阶段 [验收记录](WidgetInstanceProperties-Validation.md) 第 5 节审查方案 A。保留旧失败记录，资产索引 Flush 退出崩溃已按方案 B 调整监听器生命周期，待 [UE 编译及退出专项复验](AssetIndex-Validation.md)（第 4.3 节），尚未关闭。未获授权不得进入第四阶段或合并。
+2. 第三阶段见 [方案 A 本地验收结论](WidgetInstanceProperties-Validation.md)。其中记录的退出失败已在后续[资产索引专项复验](AssetIndex-Validation.md)中通过，原始记录保留。UE 5.3.2 的色表限制仍然存在，见 [BugWall 第 9 项](BugWall.md)。
+3. 下一步是第四阶段复杂属性与类引用。获授权后先核对[设计第 7、8 节](WidgetInstanceProperties-Design.md)及[计划第 5 节](WidgetInstanceProperties-Plan.md)。未经授权不实施、不合并。
 
 第三阶段云端检查基于 `86d8d30` 开发。Linux 下用仓库内 Lua 5.4.4 源码编译的临时解释器运行 8 个 Lua 脚本，Python 3 运行 7 个脚本，全部退出 0。资源索引 13/13，无跳过。新增[样例](../Examples/instance_appearance.layout.json)与 Schema 正反例通过。云端没有 UE 5.3.2 公共头文件和 Windows 编辑器，未执行本地编译、反射与 Designer 比对、自动化、保存重载、PIE 或 RHI 验证。P4 原断言未改，偶发问题仍待观察。
 

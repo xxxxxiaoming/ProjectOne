@@ -52,8 +52,9 @@
 - **原因**　UE 5.3.2 的 ColorTableId 不参与常规属性序列化。把 Panel 读入预设 Black、Select 的目标，分别仍为 Black、Select。具体错误枚举值不可预测。
 - **检查**　引擎缺陷尚在。方案 A 从输入及写出端拒绝显式色表，复核普通 Button 和仅修改 Normal 的往返，检查旧源文件和独立导出保护。升级引擎时单独复测复制、模板、生成树和冷启动。
 
-## 10. 保存进程退出时资产索引 Flush 崩溃 · 已调整退出时序，待复验
+## 10. 保存资产后退出时 FAssetIndexListener::Flush 崩溃 · 已修复并验收通过
 
-- 方案 B 将末批写入移到 OnEnginePreExit，Stop 不再调用 Flush。旧路径可能在 StaticExit 后读取设置类默认对象，具体访问冲突行尚未由原始栈确认。按 [AssetIndex 验证第 4.3 节](AssetIndex-Validation.md) 复验。
-
+- **修复**　方案 B（`25d9be4`）在 OnEnginePreExit 处理尚未写入索引的保存记录，跳过预览生成。模块卸载时 Stop 只清理监听，不再调用 Flush。旧路径可能在 StaticExit 后读取设置类默认对象，具体访问冲突行尚未由原始调用栈确认。
+- **复验**　[2026-12-30 本地记录](AssetIndex-Validation.md#保存资产后退出--专项复验)（`ebbeaff`）确认原流程连续 20 次正常退出，每次退出前都有 1 条记录等待写入，未出现访问冲突或跳过写入警告。同一帧保存 6 次后写入 4 条记录，冷启动读回正确。空队列和无效目录配置下均正常退出，原索引不变。
+- **回归**　按 [AssetIndex 验证第 4.3 节](AssetIndex-Validation.md) 检查退出码、待写入数量及冷启动后的索引内容。若所有记录都已在退出前写完，需再测保存后立即退出。
 - v2 保存卸载进程写完报告后访问冲突，退出 3，见 `IP3-BrushColorIdentity-v2-20261228/Panel-SaveReload.log`。与色表问题的关系未确认。保留进程退出码和调用栈，报告生成不能代替正常退出。
