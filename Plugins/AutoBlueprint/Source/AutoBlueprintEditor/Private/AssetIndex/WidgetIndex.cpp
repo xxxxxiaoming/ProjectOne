@@ -2,6 +2,7 @@
 
 #include "AssetIndex/AutoBlueprintIndexSettings.h"
 #include "AssetIndex/ComponentMetadata.h"
+#include "AssetIndex/IndexTypes.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "AssetRegistry/IAssetRegistry.h"
 #include "Blueprint/UserWidget.h"
@@ -50,7 +51,7 @@ namespace AutoBlueprint::AssetIndex
 		return true;
 	}
 
-	static bool ValidProperty(const TSharedPtr<FJsonValue>& Value)
+	bool ValidProperty(const TSharedPtr<FJsonValue>& Value)
 	{
 		if (Value->Type != EJson::Object)
 		{
@@ -103,7 +104,7 @@ namespace AutoBlueprint::AssetIndex
 		return Property->HasField(TEXT("type")) && Property->HasField(TEXT("declaring_class"));
 	}
 
-	bool ValidWidgetProperties(const FString& ObjectPath, const FIndexRecord& Record)
+	bool ValidWidgetProperties(const FString& ObjectPath, const FIndexRecord& Record, bool bV3)
 	{
 		const FJsonObject& Props = *Record.Properties;
 
@@ -181,7 +182,7 @@ namespace AutoBlueprint::AssetIndex
 
 			for (const auto& Pair : (*Fields)->Values)
 			{
-				if (Pair.Key.IsEmpty() || !ValidProperty(Pair.Value))
+				if (Pair.Key.IsEmpty() || (bV3 ? Pair.Value->Type != EJson::Object : !ValidProperty(Pair.Value)))
 				{
 					return false;
 				}
@@ -193,7 +194,7 @@ namespace AutoBlueprint::AssetIndex
 		return Count == Props.Values.Num();
 	}
 
-	static TSharedRef<FJsonObject> CollectExposedProperties(UUserWidget& Defaults)
+	static TSharedPtr<FJsonObject> CollectExposedProperties(UUserWidget& Defaults, FIndexTypes& Types)
 	{
 		const auto Fields = MakeShared<FJsonObject>();
 
@@ -208,12 +209,7 @@ namespace AutoBlueprint::AssetIndex
 			}
 
 			const auto Field = MakeShared<FJsonObject>();
-			FString Extended;
 
-			const FString Type = Property.GetCPPType(&Extended);
-
-			InstanceProperties::Describe(Property, *Field);
-			Field->SetStringField(TEXT("type"), Type + Extended);
 			Field->SetStringField(TEXT("declaring_class"), Owner->GetPathName());
 			Field->SetStringField(TEXT("category"), Property.GetMetaData(TEXT("Category")));
 			Field->SetStringField(TEXT("tooltip"), Property.GetMetaData(TEXT("ToolTip")));
@@ -227,6 +223,11 @@ namespace AutoBlueprint::AssetIndex
 
 				Property.ExportText_InContainer(0, Value, &Defaults, nullptr, &Defaults, PPF_None);
 				Field->SetStringField(TEXT("default_value"), Value);
+			}
+
+			if (!DescribeIndexField(Property, Property.ContainerPtrToValuePtr<void>(&Defaults), *Field, Types))
+			{
+				return nullptr;
 			}
 
 			Fields->SetObjectField(Property.GetName(), Field);
@@ -266,6 +267,7 @@ namespace AutoBlueprint::AssetIndex
 
 		const auto Props = MakeShared<FJsonObject>();
 
+		Record.Types.Reset();
 		Record.Type = TEXT("WidgetBlueprint");
 		Record.Properties = Props;
 		Record.bReusable = Info.bReusable;
@@ -303,7 +305,14 @@ namespace AutoBlueprint::AssetIndex
 
 			Slots.Sort(); // Keep the index from reporting changes when only the slot enumeration order changes.
 			SetStrings(*Props, TEXT("named_slots"), Slots);
-			Props->SetObjectField(TEXT("exposed_properties"), CollectExposedProperties(*Defaults));
+			const auto Fields = CollectExposedProperties(*Defaults, Record.Types);
+
+			if (!Fields)
+			{
+				return false;
+			}
+
+			Props->SetObjectField(TEXT("exposed_properties"), Fields);
 
 			const FString Preview = PreviewPath(Blueprint.GetPathName());
 

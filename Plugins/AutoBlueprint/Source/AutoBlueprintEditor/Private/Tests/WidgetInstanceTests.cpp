@@ -121,6 +121,10 @@ bool FAutoBlueprintInstanceInputTest::RunTest(const FString& Parameters)
 
 	const auto& Fields = Entry.Properties->GetObjectField(TEXT("exposed_properties"));
 
+	TestTrue(TEXT("Array element described without enabling assignment"), Fields->HasField(TEXT("ClickSounds"))
+		&& Fields->GetObjectField(TEXT("ClickSounds"))->GetStringField(TEXT("kind")) == TEXT("array")
+		&& Fields->GetObjectField(TEXT("ClickSounds"))->HasTypedField<EJson::Object>(TEXT("element"))
+		&& !Fields->GetObjectField(TEXT("ClickSounds"))->GetBoolField(TEXT("assignable")));
 	TestTrue(TEXT("Appearance fields assignable"), Fields->HasField(TEXT("AmountTitle")) && Fields->HasField(TEXT("AmountBrush"))
 		&& Fields->GetObjectField(TEXT("AmountTitle"))->GetBoolField(TEXT("assignable"))
 		&& Fields->GetObjectField(TEXT("AmountBrush"))->GetBoolField(TEXT("assignable")));

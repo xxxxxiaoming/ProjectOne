@@ -1,0 +1,99 @@
+{
+  "version": 3,
+  "types": {
+    "/Script/ProjectOne.Money": {
+      "kind": "struct",
+      "name": "FMoney",
+      "members": {
+        "Price": {
+          "type": "float",
+          "assignable": true
+        },
+        "Currency": {
+          "type": "FName",
+          "assignable": true
+        }
+      }
+    },
+    "/Script/ProjectOne.ProductInfo": {
+      "kind": "struct",
+      "name": "FProductInfo",
+      "members": {
+        "Cost": {
+          "type": "FMoney",
+          "kind": "struct",
+          "type_ref": "/Script/ProjectOne.Money",
+          "assignable": true
+        },
+        "Stock": {
+          "type": "int32",
+          "assignable": true
+        }
+      }
+    }
+  },
+  "assets": {
+    "/Game/UI/WBP_Card.WBP_Card": {
+      "name": "WBP_Card",
+      "type": "WidgetBlueprint",
+      "object_path": "/Game/UI/WBP_Card.WBP_Card",
+      "is_reusable": true,
+      "properties": {
+        "class_path": "/Game/UI/WBP_Card.WBP_Card_C",
+        "exposed_properties": {
+          "ProductInfo": {
+            "type": "FProductInfo",
+            "kind": "struct",
+            "type_ref": "/Script/ProjectOne.ProductInfo",
+            "declaring_class": "/Game/UI/WBP_Card.WBP_Card_C",
+            "assignable": false,
+            "defaults": {
+              "Cost": {
+                "Price": 10,
+                "Currency": "CNY"
+              },
+              "Stock": 100
+            }
+          },
+          "Variants": {
+            "type": "TArray<FProductInfo>",
+            "kind": "array",
+            "assignable": false,
+            "declaring_class": "/Game/UI/WBP_Card.WBP_Card_C",
+            "element": {
+              "type": "FProductInfo",
+              "kind": "struct",
+              "type_ref": "/Script/ProjectOne.ProductInfo",
+              "assignable": false
+            }
+          }
+        }
+      }
+    },
+    "/Game/UI/WBP_CartItem.WBP_CartItem": {
+      "name": "WBP_CartItem",
+      "type": "WidgetBlueprint",
+      "object_path": "/Game/UI/WBP_CartItem.WBP_CartItem",
+      "is_reusable": true,
+      "properties": {
+        "class_path": "/Game/UI/WBP_CartItem.WBP_CartItem_C",
+        "exposed_properties": {
+          "ItemInfo": {
+            "type": "FProductInfo",
+            "kind": "struct",
+            "type_ref": "/Script/ProjectOne.ProductInfo",
+            "declaring_class": "/Game/UI/WBP_CartItem.WBP_CartItem_C",
+            "assignable": false,
+            "defaults": {
+              "Cost": {
+                "Price": 20,
+                "Currency": "CNY"
+              },
+              "Stock": 2
+            }
+          }
+        }
+      }
+    }
+  }
+}

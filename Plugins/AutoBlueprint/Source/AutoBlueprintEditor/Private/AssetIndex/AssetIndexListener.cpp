@@ -10,6 +10,7 @@
 #include "Editor.h"
 #include "Editor/EditorEngine.h"
 #include "Engine/Texture2D.h"
+#include "Engine/UserDefinedStruct.h"
 #include "Misc/CoreDelegates.h"
 #include "UObject/GarbageCollection.h"
 #include "UObject/Package.h"
@@ -180,6 +181,12 @@ namespace AutoBlueprint::AssetIndex
 			}
 
 			Pending.Add(Path, MoveTemp(Item));
+		}
+		else if (Asset->IsA<UUserDefinedStruct>())
+		{
+			UE_LOG(LogAutoBlueprint, Warning, TEXT("%s %s"), *Path,
+				Ui(TEXT("Structure saved. Rebuild the asset index to refresh its users."), TEXT("结构体已保存，请重建索引以更新使用它的组件。")));
+			return;
 		}
 		else if (!ResourceType(*Asset).IsEmpty() && !Asset->IsA<UTexture2D>())
 		{

@@ -4,6 +4,7 @@
 
 #include "AssetIndex/AssetIndexActions.h"
 #include "AssetIndex/WidgetIndex.h"
+#include "AssetIndex/IndexTypes.h"
 #include "AssetIndex/AssetIndexListener.h"
 #include "Misc/CoreDelegates.h"
 #include "Dom/JsonObject.h"
@@ -14,6 +15,90 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Misc/ScopeExit.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAutoBlueprintSharedTypesTest,
+	"AutoBlueprint.AssetIndex.SharedTypes", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FAutoBlueprintSharedTypesTest::RunTest(const FString& Parameters)
+{
+	using namespace AutoBlueprint::AssetIndex;
+
+	const FString Directory = FPaths::ProjectSavedDir() / TEXT("AutoBlueprint/Tests") / FGuid::NewGuid().ToString();
+	const FString File = Directory / TEXT("AssetIndex.json");
+	const FString Fixture = FPaths::ProjectPluginsDir() / TEXT("AutoBlueprint/Scripts/Tests/Fixtures/AssetIndex-v3.json");
+	const FString Card = TEXT("/Game/UI/WBP_Card.WBP_Card");
+	const FString Cart = TEXT("/Game/UI/WBP_CartItem.WBP_CartItem");
+	const FString Money = TEXT("/Script/ProjectOne.Money");
+	FSnapshot Sample;
+	FString Error;
+
+	ON_SCOPE_EXIT
+	{
+		IFileManager::Get().DeleteDirectory(*Directory, false, true);
+	};
+
+	if (!TestTrue(TEXT("Read shared fixture"), ReadIndex(Fixture, Sample, Error) && Sample.Version == 3
+		&& Sample.Records.Contains(Card) && Sample.Records.Contains(Cart) && Sample.Types.Num() == 2
+		&& Sample.Records.FindChecked(Card).Types.Contains(Money) && Sample.Records.FindChecked(Cart).Types.Contains(Money)))
+	{
+		AddError(Fixture + Error);
+		return false;
+	}
+
+	const FString Legacy = TEXT("{\"version\":2,\"assets\":{}}");
+	FSnapshot Before;
+	FSnapshot Current;
+
+	if (!TestTrue(TEXT("Incremental save keeps v2 readable"), IFileManager::Get().MakeDirectory(*Directory, true)
+		&& FFileHelper::SaveStringToFile(Legacy, *File, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)
+		&& MergeSaved(File, Sample.Records, Error) && ReadIndex(File, Before, Error) && Before.Version == 2
+		&& Before.Records.Num() == 2 && Before.Types.IsEmpty()))
+	{
+		AddError(Error);
+		return false;
+	}
+
+	if (!TestTrue(TEXT("Confirmed migration publishes shared types once"),
+		WriteIndex(File, Before, Sample.Records, Error, FTableWrites(), true) == EWriteResult::Success
+		&& ReadIndex(File, Current, Error) && Current.Version == 3 && Current.Types.Num() == 2))
+	{
+		AddError(Error);
+		return false;
+	}
+
+	FRecords Conflict = Sample.Records;
+	Conflict.FindChecked(Card).Types.Add(Money, MakeShared<FJsonValueObject>(MakeShared<FJsonObject>()));
+	TestFalse(TEXT("Conflicting shared definitions refused"), MergeSaved(File, Conflict, Error));
+	TestTrue(TEXT("Conflict preserves previous file"), Current.Matches(File));
+
+	FRecords MissingCapability = Sample.Records;
+	const auto Props = MissingCapability.FindChecked(Card).Properties;
+	const auto Field = Props->GetObjectField(TEXT("exposed_properties"))->GetObjectField(TEXT("ProductInfo"));
+
+	Field->RemoveField(TEXT("assignable"));
+	TestFalse(TEXT("v3 requires explicit capabilities"), MergeSaved(File, MissingCapability, Error));
+	TestTrue(TEXT("Invalid update preserves previous file"), Current.Matches(File));
+	Field->SetBoolField(TEXT("assignable"), false);
+
+	FRecords Remaining = Sample.Records;
+	Remaining.Remove(Card);
+
+	FSnapshot One;
+	TestTrue(TEXT("Keep transitive types while cart references them"),
+		WriteIndex(File, Current, Remaining, Error, FTableWrites(), false, true) == EWriteResult::Success
+		&& ReadIndex(File, One, Error) && One.Types.Num() == 2 && One.Records.Num() == 1);
+
+	FSnapshot Empty;
+	TestTrue(TEXT("Confirmed cleanup after final reference"),
+		WriteIndex(File, One, {}, Error, FTableWrites(), false, true) == EWriteResult::Success
+		&& ReadIndex(File, Empty, Error) && Empty.Types.IsEmpty() && Empty.Version == 3);
+
+	FIndexTypes Broken = Sample.Types;
+	Broken.Remove(Money);
+	TestFalse(TEXT("Missing nested type refused"), ValidateIndexTypes(Sample.Records, Broken, Error));
+	TestTrue(TEXT("Diagnostic identifies reference"), Error.Contains(Money));
+	return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAutoBlueprintIndexShutdownTest,
 	"AutoBlueprint.AssetIndex.Shutdown", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -220,6 +305,7 @@ bool FAutoBlueprintIndexStoreTest::RunTest(const FString& Parameters)
 	FSnapshot Mixed;
 
 	Caption->SetStringField(TEXT("type"), TEXT("FText"));
+	Caption->SetBoolField(TEXT("assignable"), true);
 	Caption->SetStringField(TEXT("declaring_class"), Widget + TEXT("_C"));
 	Fields->SetObjectField(TEXT("CaptionText"), Caption);
 

@@ -54,7 +54,7 @@ def digest(value):
     return value.lower()
 
 
-def validate_widget(path, entry):
+def validate_widget(path, entry, graph):
     props = entry["properties"]
     allowed = {"class_path", "description", "tags", "named_slots", "design_size",
                "preview_file", "exposed_properties"}
@@ -78,6 +78,15 @@ def validate_widget(path, entry):
     fields = props.get("exposed_properties", {})
     if not isinstance(fields, dict):
         raise ValueError(f"invalid exposed properties: {path}")
+    if graph:
+        graph.names(fields, path)
+        for name, field in fields.items():
+            graph.visit(field, f"{path}.{name}")
+    else:
+        validate_fields(fields, path)
+
+
+def validate_fields(fields, path):
     for name, field in fields.items():
         if (not name or not isinstance(field, dict)
                 or not {"type", "declaring_class"} <= field.keys()
@@ -97,6 +106,101 @@ def validate_widget(path, entry):
                         or not item["name"] or item["name"].casefold() in seen):
                     raise ValueError(f"invalid enum value {name}: {path}")
                 seen.add(item["name"].casefold())
+
+
+TYPE_PATH = re.compile(r"/(?:Script/|Game/(?:[\w-]+/)*?)[\w-]+\.[\w-]+")
+CHILDREN = {"array": ("element",), "set": ("element",), "map": ("key", "value")}
+EXTRA = {**CHILDREN, "struct": ("type_ref",), "class": ("base_class", "allow_abstract")}
+
+
+class TypeGraph:
+    """Check every edge, even when filters or --raw hide the offending widget."""
+
+    def __init__(self, types):
+        if not isinstance(types, dict):
+            raise ValueError("invalid types")
+        self.types = types
+        self.remaining = 100_000
+        self.bytes_left = 16 * 1024 * 1024
+        self.names(types, "types")
+        for path, item in types.items():
+            if (not TYPE_PATH.fullmatch(path) or not isinstance(item, dict)
+                    or set(item) != {"name", "kind", "members"} or item["kind"] != "struct"
+                    or not isinstance(item["name"], str) or not item["name"]):
+                raise ValueError(f"invalid type {path}")
+            self.names(item["members"], path)
+
+    @staticmethod
+    def names(fields, path):
+        if (not isinstance(fields, dict) or "" in fields
+                or len({key.casefold() for key in fields}) != len(fields)):
+            raise ValueError(f"ambiguous names at {path}")
+
+    def visit(self, field, path, depth=1, stack=(), expand=False):
+        self.remaining -= 1
+        if depth > 16 or self.remaining < 0:
+            raise ValueError(f"type limit at {path}")
+        if (not isinstance(field, dict) or not isinstance(field.get("type"), str)
+                or not field["type"] or type(field.get("assignable")) is not bool):
+            raise ValueError(f"invalid descriptor at {path}")
+        kind = field.get("kind")
+        if "kind" in field and (not isinstance(kind, str) or kind not in EXTRA):
+            raise ValueError(f"unknown kind at {path}")
+        required = EXTRA.get(kind, ())
+        allowed = {"type", "assignable", *required}
+        if kind:
+            allowed.add("kind")
+        else:
+            allowed.add("enum_values")
+        if depth == 1:
+            allowed.update(("declaring_class", "category", "tooltip", "default_value"))
+            if kind:
+                allowed.add("defaults")
+        if (field.keys() - allowed or not set(required) <= field.keys()
+                or ("defaults" in field and "default_value" in field)):
+            raise ValueError(f"invalid fields at {path}")
+        if not expand:
+            basic = {k: v for k, v in field.items() if k not in (*required, "kind", "defaults")}
+            if depth > 1:
+                basic["declaring_class"] = ""
+            validate_fields({"property": basic}, path)
+        if expand:
+            self.bytes_left -= len(json.dumps(field, ensure_ascii=False).encode("utf-8")) + len(path.encode("utf-8"))
+            if self.bytes_left < 0:
+                raise ValueError(f"expanded output too large at {path}")
+        result = field.copy()
+        if kind == "struct":
+            ref = field["type_ref"]
+            target = self.types.get(ref) if isinstance(ref, str) else None
+            if not target or ref in stack or target["name"] != field["type"]:
+                raise ValueError(f"missing, mismatched or cyclic reference at {path}: {ref}")
+            if "defaults" in field and (not isinstance(field["defaults"], dict)
+                                        or field["defaults"].keys() - target["members"].keys()):
+                raise ValueError(f"invalid structure defaults at {path}")
+            members = {}
+            for name, child in target["members"].items():
+                value = self.visit(child, f"{path}.{name}", depth + 1, stack + (ref,), expand)
+                if expand:
+                    members[name] = value
+            if expand:
+                result["members"] = members
+        elif kind == "class":
+            if (not isinstance(field["base_class"], str) or not TYPE_PATH.fullmatch(field["base_class"])
+                    or type(field["allow_abstract"]) is not bool):
+                raise ValueError(f"invalid class at {path}")
+        if kind in CHILDREN and "defaults" in field and not isinstance(field["defaults"], list):
+            raise ValueError(f"invalid container defaults at {path}")
+        for key in CHILDREN.get(kind, ()):
+            result[key] = self.visit(field[key], f"{path}.{key}", depth + 1, stack, expand)
+        return result
+
+    def expand(self, path, entry):
+        props = entry["properties"]
+        if "exposed_properties" not in props:
+            return entry
+        fields = {name: self.visit(field, f"{path}.{name}", expand=True)
+                  for name, field in props["exposed_properties"].items()}
+        return dict(entry, properties=dict(props, exposed_properties=fields))
 
 
 DOMAINS = ("Surface", "DeferredDecal", "LightFunction", "Volume", "PostProcess", "UI", "RuntimeVirtualTexture")
@@ -144,9 +248,9 @@ def matching_entries(args, entry):
             yield dict(object_path=entry["object_path"], key=key, text=text)
 
 
-def validate_entry(path, entry, version):
+def validate_entry(path, entry, version, graph=None):
     types = ("Texture2D", "WidgetBlueprint")
-    if version == 2:
+    if version >= 2:
         types += ("Material", "MaterialInstanceConstant", "StringTable")
     object_path(path)
     keys = {"name", "object_path", "type", "properties"}
@@ -162,7 +266,7 @@ def validate_entry(path, entry, version):
         validate_resource(path, entry["type"], entry["properties"])
         return
     if entry["type"] == "WidgetBlueprint":
-        validate_widget(path, entry)
+        validate_widget(path, entry, graph)
         return
 
     props = entry["properties"]
@@ -183,18 +287,29 @@ def validate_entry(path, entry, version):
 
 def query(args):
     root = json.loads(args.index.read_text(encoding="utf-8"), object_pairs_hook=unique_object)
-    if (not isinstance(root, dict) or set(root) != {"version", "assets"}
-            or type(root["version"]) is not int or root["version"] not in (1, 2)
+    if not isinstance(root, dict):
+        raise ValueError("expected index object")
+    keys = {"version", "assets", "types"} if root.get("version") == 3 else {"version", "assets"}
+    if (set(root) != keys
+            or type(root["version"]) is not int or root["version"] not in (1, 2, 3)
             or not isinstance(root["assets"], dict)):
         raise ValueError("invalid index or unsupported version")
 
+    graph = TypeGraph(root["types"]) if root["version"] == 3 else None
     result = []
     seen = set()
     for path, entry in sorted(root["assets"].items()):
         if path.lower() in seen:
             raise ValueError(f"duplicate UE object path: {path}")
         seen.add(path.lower())
-        validate_entry(path, entry, root["version"])
+        validate_entry(path, entry, root["version"], graph)
+    if graph:
+        for ref, definition in graph.types.items():
+            for name, member in definition["members"].items():
+                graph.visit(member, f"{ref}.{name}", 2, (ref,))
+        graph.remaining = 100_000
+
+    for path, entry in sorted(root["assets"].items()):
         props = entry["properties"]
         if (args.name is not None and entry["name"] != args.name
                 or args.type is not None and entry["type"] != args.type
@@ -219,12 +334,13 @@ def query(args):
             if entry["type"] == "StringTable":
                 result.extend(matching_entries(args, entry))
         else:
-            result.append(entry)
+            result.append(graph.expand(path, entry) if graph and not args.raw else entry)
     return result
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--raw", action="store_true", help="leave v3 type references unexpanded")
     parser.add_argument("--index", type=Path, default=DEFAULT_INDEX)
     parser.add_argument("--name")
     parser.add_argument("--type")
@@ -247,6 +363,8 @@ def main():
         parser.error("--assignable requires --property")
     try:
         data = json.dumps(query(args), ensure_ascii=False, indent=2, sort_keys=True)
+        if len(data.encode("utf-8")) > 16 * 1024 * 1024 and not args.raw:
+            raise ValueError("output exceeds 16 MiB")
         sys.stdout.buffer.write((data + "\n").encode("utf-8"))
     except (OSError, ValueError, RecursionError, RuntimeError) as exc:
         parser.exit(1, f"{args.index}: {exc}\n")

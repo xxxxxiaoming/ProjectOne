@@ -18,7 +18,7 @@ Get-ChildItem "$tests/*_test.py" | ForEach-Object {
 }
 ```
 
-其中 `asset_index_test.py` 使用临时索引和表明细，检查 v1/v2 读取、旧查询条件、材质域、同文多个 Key、重复字段、身份错配和非法路径等。
+其中 `asset_index_test.py` 使用临时索引和表明细，检查 v1/v2/v3 读取、旧查询条件、材质域、同文多个 Key、重复字段、身份错配和非法路径等。
 
 ## 2. UE 编译与自动化
 
@@ -39,7 +39,7 @@ Automation RunTests AutoBlueprint.P6
 
 在独立测试工作区备份原索引、明细和设置，保留一份含贴图和蓝图的 v1 索引。手动测试使用收录范围内的普通目录，例如 `/Game/UI/IndexCheck/`，避开自动化排除目录。
 
-1. 仅启动编辑器，确认未自动改写 v1。执行 `AutoBlueprint.RebuildAssetIndex`，检查升级提示后取消，文件保持不变。再次预览并确认，核对主文件版本为 2，旧记录、历史哈希和组件信息保留。首次正常增量写入也会升级版本。
+1. 仅启动编辑器，确认未自动改写 v1。执行 `AutoBlueprint.RebuildAssetIndex`，检查升级提示后取消，文件保持不变。再次预览并确认，核对主文件版本为 3，旧记录、历史哈希和组件信息保留。另从 v1 备份验证未确认重建前首次正常增量写入为 v2。
 2. 创建并保存 UI 和 Surface 两个材质，分别建立材质实例。核对索引中实例的 `parent` 是直接父级，`material_domain` 是继承后的域。排除目录的资产不应新增记录。
 3. 在 A、B 子目录各建一张 ST_UI，各添加 Confirm、Accept 两个 Key，源文均为“确认”。保存后核对两条 `entries_file` 各指向自己的 JSON。重启后执行以下查询。
 
@@ -141,11 +141,22 @@ AutoBlueprint.GenerateFromFile UIBlueprintLayouts/instance_amounts.layout.json
 7. 保留一个合法的待导入 PNG，分别叠加错误的 Surface 材质、错误表类型、未注册表、缺失 Key、混合文本对象、非法颜色或描边字段。逐项检查失败路径及诊断，缺 Key 应为 MISSING_STRING_TABLE_KEY。确认没有创建贴图或蓝图。运行 [P4](P4-Validation.md)、[P7](P7-Validation.md)、[P9](P9-Validation.md) 视觉样例，固定并记录视口、字体、DPI 和 RHI。关闭编辑器后另以 -NullRHI 复跑 P4，核对序列化尺寸，视觉只在正常渲染下验收。若 ImageSize.X 再失败，先保存纹理路径、平台数据、导入尺寸、实际值、预期值和加载时序，再重启复跑，保留首轮记录。
 8. 通过 Content Browser 只移除本轮新建的 `P11_<GUID>` 目录和手工测试资产，删除本轮布局副本，恢复隔离副本的配置和索引备份，核对原文件哈希和 Git 差异。把实际结果记在第 5 节第三阶段表中。
 
-### 4.4 第四阶段 · 复杂属性与类引用（计划，尚未执行）
+### 4.4 第四阶段 · 复杂属性与类引用
+
+**4.1 待 UE 验收。** 只执行以下专项及下方第 1、2 项。第 3 至 5 项的复杂布局赋值、回写和还原留给后续步骤，不提前判定通过。
+
+- 在隔离副本编译 ProjectOneEditor，运行第 2 节的自动化及 AutoBlueprint.AssetIndex.SharedTypes。SharedTypes 读取与 Python 相同的 v3 样例，在 Saved 临时目录验证 v2 增量保存、确认升级、冲突保护、间接引用清理和缺失引用。InstanceProperties 核对 ClickSounds 有 element 且 assignable=false。
+- 从仓库根目录运行以下命令，预期展开后可见 Cost.members.Price，默认价 10。追加 --raw 应只见 type_ref，追加 --assignable 应返回空列表，文件字节不变。
+
+```powershell
+python -X utf8 Plugins/AutoBlueprint/Scripts/Tools/query_asset_index.py --index Plugins/AutoBlueprint/Scripts/Tests/Fixtures/AssetIndex-v3.json --property ProductInfo
+```
+
+- 手建两个可复用蓝图，各公开同一蓝图结构体属性，内含带下划线的数值成员，默认值分别设为 10、20。保存并确认重建，核对公共定义只有一份、成员名无内部 GUID、默认值独立。单独保存结构体应提示重建。再检查原生结构体、容器与 TSubclassOf 的描述，均不得开放顶层赋值。按 [AssetIndex 第 4.3 节](AssetIndex-Validation.md) 回归保存后立即退出。记录升级前后文件、取消结果、错误日志与进程退出码，恢复配置及索引，仅清理测试数据。
 
 使用隔离工程和 [v3 示例](AssetIndex-v3.md)。记录分支、提交、UE 版本及初始配置、索引、预览、布局和目标包。每项记录输入、实际输出、退出码与证据路径。
 
-1. **离线与迁移。** C++ 和 Python 使用同一组 v1、v2、v3 文件。验证旧版只读不变、取消升级字节不变、确认重建后只存一份 ProductInfo 和 Money。比较默认展开和 --raw，两组件价格分别为 10 和 20。删除 Money、制造循环、未知字段、重复键、超深或超大输入，检查拒绝、定位和原文件保护。
+1. **离线与迁移。** C++ 和 Python 各验 v1、v2，使用同一份 v3 文件。验证旧版只读不变、取消升级字节不变、确认重建后只存一份 ProductInfo 和 Money。比较默认展开和 --raw，两组件价格分别为 10 和 20。删除 Money、制造循环、未知字段、重复键、超深或超大输入，检查拒绝、定位和原文件保护。
 2. **增量与清理。** 只改卡片库存，购物车默认值不变。修改共享成员后核对两个组件，无法同步时应提示重建。模拟并发改动，不覆盖他人记录。依次移除所有引用，仍有任一直接或间接引用时不能清掉类型。核对清理预览、取消及确认结果。
 3. **结构体。** 在 C++ 和蓝图结构体分别将 Cost.Price 改为 8.5，保存、卸载、重载并实例化。核对 Currency、Stock 和组件类默认值未改。还原价格后回写应省略该差异。重命名、重编译及含下划线成员须重新解析，旧名和歧义不得误赋值。
 4. **容器与类。** 测试含结构体、资源和枚举的合法组合，比较省略、空数组、重排及重复导出。重复 Map 键、重复 Set 元素、错误元素和非法资源须定位到具体路径。测试原生类和蓝图别名，缺失类、错误父类、禁止的抽象类和循环依赖均不得导入资源或创建目标包。

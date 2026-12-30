@@ -66,7 +66,7 @@
 
 ## 5. 第四阶段 · 复杂属性与类引用
 
-按 [v3 协议](AssetIndex-v3.md) 分五步实施。以下是开发顺序，尚未开始编码。每步同步正反例、诊断及[验收第 4.4 节](WidgetInstanceProperties-Validation.md)。
+按 [v3 协议](AssetIndex-v3.md) 分五步实施。4.1 已实现，等待 UE 本地验收。4.2 及之后尚未开始。每步同步正反例、诊断及[验收第 4.4 节](WidgetInstanceProperties-Validation.md)。
 
 | 步骤 | 工作内容 | 完成条件 |
 | --- | --- | --- |

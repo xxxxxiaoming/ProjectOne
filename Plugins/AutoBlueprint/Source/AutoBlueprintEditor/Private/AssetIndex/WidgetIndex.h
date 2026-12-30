@@ -9,7 +9,7 @@ namespace AutoBlueprint::AssetIndex
 	struct FScope;
 
 	FString PreviewPath(const FString& ObjectPath);
-	bool ValidWidgetProperties(const FString& ObjectPath, const FIndexRecord& Record);
+	bool ValidWidgetProperties(const FString& ObjectPath, const FIndexRecord& Record, bool bV3 = true);
 	bool DescribeWidget(UWidgetBlueprint& Blueprint, FIndexRecord& Record);
 	bool ScanWidgets(const FScope& Scope, FRecords& Found, TArray<FString>& Unreadable);
 

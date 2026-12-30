@@ -2,6 +2,7 @@
 
 #include "AssetIndex/AutoBlueprintIndexSettings.h"
 #include "AssetIndex/ResourceIndex.h"
+#include "AssetIndex/IndexTypes.h"
 #include "AssetIndex/TextureIndex.h"
 #include "AssetIndex/WidgetIndex.h"
 #include "AutoBlueprintEditorContext.h"
@@ -57,6 +58,7 @@ namespace AutoBlueprint::AssetIndex
 	{
 		bool bClean = false;
 		bool bUpgrade = false;
+		TArray<FString> TypeChanges;
 		FTableWrites Tables;
 		TArray<FString> MissingPreviews;
 		TArray<FString> Missing;
@@ -131,11 +133,12 @@ namespace AutoBlueprint::AssetIndex
 			{
 				Rows->AddSlot().Padding(4, 8)
 				[
-					SNew(STextBlock).Text(UiText(TEXT("Writing will upgrade this index from v1 to v2."),
-						TEXT("本次写入将把资源索引从 v1 升级到 v2。")))
+					SNew(STextBlock).Text(UiText(TEXT("Confirm to rebuild this v1/v2 index as v3."),
+						TEXT("确认后将旧版索引重建为 v3。")))
 				];
 			}
 
+			AddRows(Rows, bClean ? UiText(TEXT("Unused types"), TEXT("未引用的类型")) : UiText(TEXT("New or changed types"), TEXT("新增或变化的类型")), TypeChanges, false);
 			AddRows(Rows, UiText(TEXT("New"), TEXT("新增")), Preview.Added, false);
 			AddRows(Rows, UiText(TEXT("Updated"), TEXT("更新")), Preview.Changed, false);
 			AddRows(Rows, UiText(TEXT("String table files to create or update"), TEXT("新增或更新的字符串表明细")), Tables.Changes, false);
@@ -181,7 +184,7 @@ namespace AutoBlueprint::AssetIndex
 					[
 						SNew(SButton).Text(bClean ? UiText(TEXT("Remove selected"), TEXT("确认移除所选记录"))
 							: UiText(TEXT("Confirm rebuild"), TEXT("确认重建")))
-						.IsEnabled_Lambda([Choice = Decision, bRemove = bClean]
+						.IsEnabled_Lambda([Choice = Decision, bRemove = bClean && TypeChanges.IsEmpty()]
 						{
 							return !bRemove || !Choice->Selected.IsEmpty();
 						})
@@ -238,7 +241,7 @@ namespace AutoBlueprint::AssetIndex
 				return;
 			}
 
-			Review.bUpgrade = Original.Version == 1;
+			Review.bUpgrade = !bClean && Original.bExists && Original.Version < 3;
 
 			if (!WaitForRegistry() || (!bClean && (!ScanTextures(Scope, Found, Review.Unreadable)
 				|| !ScanWidgets(Scope, Found, Review.Unreadable) || !ScanResources(Scope, Found, Review.Unreadable))))
@@ -292,7 +295,36 @@ namespace AutoBlueprint::AssetIndex
 				Review.MissingPreviews.Sort();
 			}
 
-			if (bClean && Review.Outside.IsEmpty() && Review.Missing.IsEmpty())
+			if (Review.bUpgrade && (!Review.Unreadable.IsEmpty() || !Review.Outside.IsEmpty() || !Review.Missing.IsEmpty()))
+			{
+				Notify(FString(Ui(TEXT("Incomplete migration. Resolve unreadable, missing or excluded entries before rebuilding. "),
+					TEXT("无法完整升级，请先处理无法读取、缺失或范围外的记录。"))) +
+					FString::Join(Review.Unreadable, TEXT("\n")) + TEXT("\n") + FString::Join(Review.Missing, TEXT("\n"))
+					+ TEXT("\n") + FString::Join(Review.Outside, TEXT("\n")));
+				return;
+			}
+
+			FIndexTypes Proposed;
+
+			if (!GatherIndexTypes(bClean ? Original.Records : Review.Preview.Updated, Proposed, Error))
+			{
+				Notify(Error);
+				return;
+			}
+
+			for (const auto& Pair : bClean ? Original.Types : Proposed)
+			{
+				const auto* Prior = (bClean ? Proposed : Original.Types).Find(Pair.Key);
+
+				if (!Prior || !FJsonValue::CompareEqual(**Prior, *Pair.Value))
+				{
+					Review.TypeChanges.Add(Pair.Key);
+				}
+			}
+
+			Review.TypeChanges.Sort();
+
+			if (bClean && Review.TypeChanges.IsEmpty() && Review.Outside.IsEmpty() && Review.Missing.IsEmpty())
 			{
 				Notify(Ui(TEXT("No missing or out-of-scope entries."), TEXT("没有本机缺失或范围外的索引记录。")));
 				return;
@@ -311,9 +343,7 @@ namespace AutoBlueprint::AssetIndex
 
 			if (bClean)
 			{
-				Review.bUpgrade = Original.Version == 1;
-
-			if (!WaitForRegistry())
+				if (!WaitForRegistry())
 				{
 					Notify(Ui(TEXT("Asset scan incomplete. Index unchanged."), TEXT("资产扫描尚未完成，索引未修改。")));
 					return;
@@ -326,6 +356,36 @@ namespace AutoBlueprint::AssetIndex
 					if (!Scope.Contains(Path) || IsStaleIndexEntry(Path))
 					{
 						Review.Preview.Updated.Remove(Path);
+					}
+				}
+
+				FIndexTypes Retained;
+				TArray<FString> Removed;
+
+				if (!GatherIndexTypes(Review.Preview.Updated, Retained, Error))
+				{
+					Notify(Error);
+					return;
+				}
+
+				for (const auto& Pair : Original.Types)
+				{
+					if (!Retained.Contains(Pair.Key))
+					{
+						Removed.Add(Pair.Key);
+					}
+				}
+
+				Removed.Sort();
+
+				if (!Removed.IsEmpty())
+				{
+					const FString Message = FString(Ui(TEXT("Remove these unused index types?\n"), TEXT("移除以下不再使用的索引类型？\n")))
+						+ FString::Join(Removed, TEXT("\n"));
+
+					if (FMessageDialog::Open(EAppMsgType::YesNo, FText::FromString(Message)) != EAppReturnType::Yes)
+					{
+						return;
 					}
 				}
 			}
@@ -342,7 +402,12 @@ namespace AutoBlueprint::AssetIndex
 				}
 			}
 
-			const EWriteResult Result = WriteIndex(File, Original, Review.Preview.Updated, Error, Review.Tables);
+			if (!Scope.IsCurrent())
+			{
+				continue;
+			}
+
+			const EWriteResult Result = WriteIndex(File, Original, Review.Preview.Updated, Error, Review.Tables, !bClean, bClean);
 
 			if (Result == EWriteResult::Changed)
 			{

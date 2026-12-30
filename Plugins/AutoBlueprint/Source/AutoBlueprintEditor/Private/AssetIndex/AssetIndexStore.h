@@ -3,11 +3,15 @@
 #include "CoreMinimal.h"
 
 class FJsonObject;
+class FJsonValue;
 
 namespace AutoBlueprint::AssetIndex
 {
+	using FIndexTypes = TMap<FString, TSharedPtr<FJsonValue>>;
+
 	struct FIndexRecord
 	{
+		FIndexTypes Types;
 		FString Type = TEXT("Texture2D");
 		// Only populated when observing a saved string table. Never embedded in the main index.
 		FString Entries;
@@ -33,6 +37,7 @@ namespace AutoBlueprint::AssetIndex
 		bool bExists = false;
 		TArray<uint8> Bytes;
 		FRecords Records;
+		FIndexTypes Types;
 
 		bool Matches(const FString& File) const;
 	};
@@ -63,6 +68,6 @@ namespace AutoBlueprint::AssetIndex
 	FString IndexFilename();
 	bool ReadIndex(const FString& File, FSnapshot& Snapshot, FString& Error);
 	EWriteResult WriteIndex(const FString& File, const FSnapshot& Original, const FRecords& Updated, FString& Error,
-		const FTableWrites& Tables = FTableWrites());
+		const FTableWrites& Tables = FTableWrites(), bool bRebuild = false, bool bClean = false);
 	bool MergeSaved(const FString& File, const FRecords& Saved, FString& Error);
 }

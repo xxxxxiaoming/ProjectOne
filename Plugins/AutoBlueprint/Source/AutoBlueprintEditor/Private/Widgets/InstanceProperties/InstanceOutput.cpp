@@ -165,6 +165,15 @@ namespace AutoBlueprint::InstanceProperties
 		}
 	}
 
+	FEncoded IndexDefault(const FProperty& Field, const void* Address)
+	{
+		LayoutTemplate::FResourceReferences References;
+		FString Error;
+		const auto Value = Encode(Field, Address, nullptr, KindOf(Field), References, Error);
+
+		return References.Aliases.IsEmpty() && Error.IsEmpty() ? Value : nullptr;
+	}
+
 	bool Write(UUserWidget& Widget, FJsonObject& Node, LayoutTemplate::FResourceReferences& References,
 		FInstanceReport& Report, FString& Error)
 	{

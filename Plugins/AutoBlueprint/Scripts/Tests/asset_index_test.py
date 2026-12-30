@@ -45,6 +45,73 @@ class QueryTests(unittest.TestCase):
         self.assertNotIn(b"local_status", p.stdout)
         return json.loads(p.stdout)
 
+    def v3(self):
+        self.root = json.loads((Path(__file__).parent / "Fixtures/AssetIndex-v3.json").read_text(encoding="utf-8"))
+        self.save()
+        return self.root["types"], self.root["assets"]["/Game/UI/WBP_Card.WBP_Card"]["properties"]["exposed_properties"]
+
+    def test_shared_types(self):
+        types, fields = self.v3()
+        self.assertEqual(self.invoke("--raw"), list(self.root["assets"].values()))
+        card, cart = self.invoke()
+        product = card["properties"]["exposed_properties"]["ProductInfo"]
+        item = cart["properties"]["exposed_properties"]["ItemInfo"]
+        self.assertEqual(product["members"], item["members"])
+        self.assertEqual(product["members"]["Cost"]["members"]["Price"]["type"], "float")
+        self.assertEqual([p["defaults"]["Cost"]["Price"] for p in (product, item)], [10, 20])
+        self.assertEqual(self.invoke("--property", "ProductInfo", "--assignable"), [])
+        self.assertNotIn("members", fields["ProductInfo"])
+        self.assertEqual(card["properties"]["exposed_properties"]["Variants"]["element"]["members"], item["members"])
+
+    def test_nested_descriptors(self):
+        types, fields = self.v3()
+        child = fields["Variants"]["element"]
+        fields["Map"] = dict(type="TMap<int32,FProductInfo>", kind="map", key=dict(type="int32", assignable=True),
+                             value=child, declaring_class="Example", assignable=False)
+        fields["Set"] = dict(type="TSet<int32>", kind="set", element=fields["Map"]["key"],
+                             declaring_class="Example", assignable=False)
+        fields["Popup"] = dict(type="TSubclassOf<UUserWidget>", kind="class", base_class="/Script/UMG.UserWidget",
+                               allow_abstract=False, declaring_class="Example", assignable=False)
+        self.save()
+        entry, = self.invoke("--property", "Map")
+        self.assertIn("Stock", entry["properties"]["exposed_properties"]["Map"]["value"]["members"])
+        fields["Popup"]["allow_abstract"] = 1
+        self.save()
+        self.invoke(success=False)
+
+    def test_invalid_graph_before_filter(self):
+        for case in ("cycle", "missing", "unknown", "ambiguous", "type", "extra", "legacy", "defaults", "bad_member", "container", "deep"):
+            with self.subTest(case=case):
+                types, fields = self.v3()
+                cost = types["/Script/ProjectOne.ProductInfo"]["members"]["Cost"]
+                if case == "cycle":
+                    types["/Script/ProjectOne.Money"]["members"]["Loop"] = cost
+                elif case == "missing":
+                    del types["/Script/ProjectOne.Money"]
+                elif case == "unknown":
+                    fields["ProductInfo"]["reflection_name"] = "Price_GUID"
+                elif case == "ambiguous":
+                    fields["productinfo"] = fields["ProductInfo"]
+                elif case == "type":
+                    cost["type"] = "Wrong"
+                elif case == "extra":
+                    fields["Variants"]["element"]["base_class"] = "Wrong"
+                elif case == "legacy":
+                    self.root["version"] = 2
+                    del self.root["types"]
+                elif case == "bad_member":
+                    fields["ProductInfo"]["defaults"]["Missing"] = 1
+                elif case == "container":
+                    fields["Variants"]["defaults"] = {}
+                elif case == "defaults":
+                    fields["ProductInfo"]["default_value"] = "invalid"
+                else:
+                    for _ in range(17):
+                        fields["Variants"]["element"] = dict(type="Array", kind="array", assignable=False,
+                                                              element=fields["Variants"]["element"])
+                self.save()
+                self.invoke("--raw", "--name", "NoMatch", success=False)
+
     def test_candidates(self):
         all_entries = [self.assets[key] for key in sorted(self.assets)]
         self.assertEqual(self.invoke("--name", "T_Key", "--type", "Texture2D"), all_entries)
