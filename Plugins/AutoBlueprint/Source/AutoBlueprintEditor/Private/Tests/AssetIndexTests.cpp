@@ -4,6 +4,8 @@
 
 #include "AssetIndex/AssetIndexActions.h"
 #include "AssetIndex/WidgetIndex.h"
+#include "AssetIndex/AssetIndexListener.h"
+#include "Misc/CoreDelegates.h"
 #include "Dom/JsonObject.h"
 #include "AssetIndex/AutoBlueprintIndexSettings.h"
 #include "HAL/FileManager.h"
@@ -12,6 +14,60 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Misc/ScopeExit.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAutoBlueprintIndexShutdownTest,
+	"AutoBlueprint.AssetIndex.Shutdown", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FAutoBlueprintIndexShutdownTest::RunTest(const FString& Parameters)
+{
+	using namespace AutoBlueprint::AssetIndex;
+
+	const FString Directory = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir(), TEXT("AutoBlueprint/Tests")) / FGuid::NewGuid().ToString();
+	const FString File = Directory / TEXT("AssetIndex.json");
+	const FString Path = TEXT("/Game/UI/T_Shutdown.T_Shutdown");
+	FAssetIndexListener Listener;
+
+	Listener.TestIndexFile = File;
+
+	ON_SCOPE_EXIT
+	{
+		Listener.Stop();
+		IFileManager::Get().DeleteDirectory(*Directory, false, true);
+	};
+
+	// Exercise the local receiver only. Broadcasting the global event would stop the editor.
+	Listener.Start();
+	TestTrue(TEXT("Pre-exit registered"), FCoreDelegates::OnEnginePreExit.IsBoundToObject(&Listener));
+	Listener.Pending.Add(Path).Size = FIntPoint(16, 32);
+	Listener.TickHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateRaw(&Listener, &FAssetIndexListener::Tick));
+	Listener.OnEnginePreExit();
+
+	TestFalse(TEXT("Pre-exit detached"), FCoreDelegates::OnEnginePreExit.IsBoundToObject(&Listener));
+	TestFalse(TEXT("Ticker detached"), Listener.TickHandle.IsValid());
+	TestTrue(TEXT("Batch consumed"), Listener.Pending.IsEmpty());
+
+	FSnapshot Snapshot;
+	FString Error;
+
+	if (!TestTrue(TEXT("Last save persisted"), ReadIndex(File, Snapshot, Error) && Snapshot.Records.Contains(Path)))
+	{
+		return false;
+	}
+
+	TestTrue(TEXT("Saved size"), Snapshot.Records.FindChecked(Path).Size == FIntPoint(16, 32));
+	Listener.OnEnginePreExit();
+	Listener.Stop();
+	TestTrue(TEXT("Repeated shutdown leaves file intact"), Snapshot.Matches(File));
+
+	Listener.Start();
+	Listener.Pending.Add(Path).Size = FIntPoint(64, 64);
+	Listener.Stop();
+	Listener.Stop();
+	TestTrue(TEXT("Late cleanup discards unsafe batch"), Listener.Pending.IsEmpty());
+	TestTrue(TEXT("Late cleanup never writes"), Snapshot.Matches(File));
+	TestFalse(TEXT("Fallback detached"), FCoreDelegates::OnEnginePreExit.IsBoundToObject(&Listener));
+	return true;
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAutoBlueprintIndexScopeTest,
 	"AutoBlueprint.AssetIndex.Scope", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)

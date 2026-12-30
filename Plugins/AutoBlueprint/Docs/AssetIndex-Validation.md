@@ -101,6 +101,13 @@ python Plugins/AutoBlueprint/Scripts/Tools/query_asset_index.py --type WidgetBlu
 
 完成后清理本次生成的测试蓝图、布局副本及预览，恢复原索引与目录配置。保留原有资产。
 
+### 4.3 保存后立即退出（待复验）
+
+1. 在隔离副本编译 Win64 Development Editor，确认收录 /Game/UI/。逐组运行 AutoBlueprint.AssetIndex、AutoBlueprint.InstanceProperties 和 AutoBlueprint.LayoutWriteback。新增 Shutdown 用例直接调用独立监听器，写入 Saved/AutoBlueprint/Tests 下的临时索引，验证末批、重复停止及漏发通知。漏发时预期一条跳过更新警告。用例不广播全局退出事件。
+2. 复跑第三阶段保存及卸载重载探针 20 次，逐次保存退出码、报告、日志及异常栈。另在同帧保存收录目录内的临时资产并立即请求正常退出，不等待 Ticker。至少一次日志须出现 AssetIndex OnEnginePreExit 且 pending 大于 0，否则未覆盖末批。正常退出码应为 0，无访问冲突或跳过警告。
+3. 分别覆盖空队列、连续多资产、同一资产重复保存、贴图、材质、字符串表和可复用组件。冷启动前检查索引及字符串表文件，确认最后保存值、原无关记录和预览文件未被意外改写。冷启动后对照真实资产。普通编辑器等待 Tick 的保存仍应按原规则刷新预览。
+4. 在隔离副本用无效目录配置重复保存退出，核对警告、原索引字节不变和正常退出。恢复配置，仅清理本轮临时资产与输出。记录各进程结果，不能仅凭字段报告判定通过。
+
 ## 5. 检查记录与本地验收
 
 ### 第一阶段 · Texture2D

@@ -13,6 +13,7 @@
 #include "Misc/CoreDelegates.h"
 #include "UObject/GarbageCollection.h"
 #include "UObject/Package.h"
+#include "UObject/UObjectBase.h"
 #include "WidgetBlueprint.h"
 
 namespace AutoBlueprint::AssetIndex
@@ -49,6 +50,14 @@ namespace AutoBlueprint::AssetIndex
 
 	void FAssetIndexListener::Start()
 	{
+		if (bListening)
+		{
+			return;
+		}
+
+		bListening = true;
+		FCoreDelegates::OnEnginePreExit.AddRaw(this, &FAssetIndexListener::OnEnginePreExit);
+
 		if (GEditor)
 		{
 			WatchCompilation();
@@ -63,33 +72,71 @@ namespace AutoBlueprint::AssetIndex
 
 	void FAssetIndexListener::Stop()
 	{
-		FCoreDelegates::OnPostEngineInit.RemoveAll(this);
+		// ShutdownModule can run after UObject teardown. Never read settings here.
+		Finish(false);
+	}
 
-		if (GEditor)
+	void FAssetIndexListener::OnEnginePreExit()
+	{
+		Finish(true);
+	}
+
+	void FAssetIndexListener::Finish(bool bDrainPending)
+	{
+		if (!bListening)
 		{
-			GEditor->OnBlueprintPreCompile().RemoveAll(this);
+			return;
 		}
 
-		for (const auto& Weak : Watching)
+		bListening = false;
+		FCoreDelegates::OnEnginePreExit.RemoveAll(this);
+		FCoreDelegates::OnPostEngineInit.RemoveAll(this);
+		UPackage::PackageSavedWithContextEvent.RemoveAll(this);
+		FTSTicker::RemoveTicker(TickHandle);
+		TickHandle.Reset();
+
+		const bool bObjectsAvailable = UObjectInitialized() && !GExitPurge;
+
+		if (bObjectsAvailable)
 		{
-			if (UBlueprint* Blueprint = Weak.Get())
+			if (GEditor)
 			{
-				Blueprint->OnCompiled().RemoveAll(this);
+				GEditor->OnBlueprintPreCompile().RemoveAll(this);
+			}
+
+			for (const auto& Weak : Watching)
+			{
+				if (UBlueprint* Blueprint = Weak.Get())
+				{
+					Blueprint->OnCompiled().RemoveAll(this);
+				}
 			}
 		}
 
 		Watching.Reset();
 		Recompiled.Reset();
 		PreviewRequests.Reset();
-		UPackage::PackageSavedWithContextEvent.RemoveAll(this);
-		FTSTicker::RemoveTicker(TickHandle);
-		TickHandle.Reset();
-		Flush();
+
+		if (Pending.IsEmpty())
+		{
+			return;
+		}
+
+		if (bDrainPending && bObjectsAvailable && IsInGameThread() && !GIsSavingPackage && !IsGarbageCollecting())
+		{
+			UE_LOG(LogAutoBlueprint, Log, TEXT("AssetIndex OnEnginePreExit: pending=%d"), Pending.Num());
+			Flush(false);
+			return;
+		}
+
+		UE_LOG(LogAutoBlueprint, Warning, TEXT("AssetIndex: skipped %d pending updates during shutdown. Rebuild the index. / 退出时跳过 %d 条更新，请重建索引。"),
+			Pending.Num(), Pending.Num());
+		Pending.Reset();
 	}
 
 	void FAssetIndexListener::AfterSave(const FString& Filename, UPackage* Package, FObjectPostSaveContext Context)
 	{
-		if (!IsInGameThread() || !Package || !Context.SaveSucceeded() || !Context.IsUpdatingLoadedPath()
+		if (!IsInGameThread() || !bListening || !Package || !Context.SaveSucceeded() || !Context.IsUpdatingLoadedPath()
 			|| Context.IsCooking() || Context.IsProceduralSave() || (Context.GetSaveFlags() & (SAVE_FromAutosave | SAVE_KeepDirty))
 			|| !Package->GetName().StartsWith(TEXT("/Game/")))
 		{
@@ -161,6 +208,12 @@ namespace AutoBlueprint::AssetIndex
 
 	bool FAssetIndexListener::Tick(float)
 	{
+		if (!bListening || IsEngineExitRequested())
+		{
+			TickHandle.Reset();
+			return false;
+		}
+
 		if (GIsSavingPackage || IsGarbageCollecting())
 		{
 			// keep this callback, call it next tick.
@@ -168,13 +221,13 @@ namespace AutoBlueprint::AssetIndex
 		}
 
 		TickHandle.Reset();
-		Flush();
+		Flush(true);
 
 		// delete this callback.
 		return false;
 	}
 
-	void FAssetIndexListener::Flush()
+	void FAssetIndexListener::Flush(bool bAllowPreview)
 	{
 		if (Pending.IsEmpty())
 		{
@@ -212,10 +265,15 @@ namespace AutoBlueprint::AssetIndex
 			return;
 		}
 
+#if WITH_DEV_AUTOMATION_TESTS
+		const FString File = TestIndexFile.IsEmpty() ? IndexFilename() : TestIndexFile;
+#else
+		const FString File = IndexFilename();
+#endif
 		FSnapshot Original;
 
-		if (!IsEngineExitRequested() && bHasComponents
-			&& ReadIndex(IndexFilename(), Original, Error))
+		if (bAllowPreview && !IsEngineExitRequested() && bHasComponents
+			&& ReadIndex(File, Original, Error))
 		{
 			for (auto& Pair : Batch)
 			{
@@ -236,10 +294,10 @@ namespace AutoBlueprint::AssetIndex
 			}
 		}
 
-		if (!MergeSaved(IndexFilename(), Batch, Error))
+		if (!MergeSaved(File, Batch, Error))
 		{
 			UE_LOG(LogAutoBlueprint, Warning, TEXT("%s %s %s"), Ui(TEXT("Assets saved. Index update failed."),
-				TEXT("资产已保存，索引更新失败。")), *IndexFilename(), *Error);
+				TEXT("资产已保存，索引更新失败。")), *File, *Error);
 		}
 	}
 }

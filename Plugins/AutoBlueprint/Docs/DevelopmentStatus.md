@@ -51,7 +51,7 @@
 ## 5. 接手后先做什么
 
 1. 核对远程 HEAD 和最新验收记录，确认有无后续变更。
-2. 对照第三阶段 [验收记录](WidgetInstanceProperties-Validation.md) 第 5 节审查方案 A。保留旧失败记录，独立跟踪资产索引 Flush 退出崩溃。未获授权不得进入第四阶段或合并。
+2. 对照第三阶段 [验收记录](WidgetInstanceProperties-Validation.md) 第 5 节审查方案 A。保留旧失败记录，资产索引 Flush 退出崩溃已按方案 B 调整监听器生命周期，待 [UE 编译及退出专项复验](AssetIndex-Validation.md)（第 4.3 节），尚未关闭。未获授权不得进入第四阶段或合并。
 
 第三阶段云端检查基于 `86d8d30` 开发。Linux 下用仓库内 Lua 5.4.4 源码编译的临时解释器运行 8 个 Lua 脚本，Python 3 运行 7 个脚本，全部退出 0。资源索引 13/13，无跳过。新增[样例](../Examples/instance_appearance.layout.json)与 Schema 正反例通过。云端没有 UE 5.3.2 公共头文件和 Windows 编辑器，未执行本地编译、反射与 Designer 比对、自动化、保存重载、PIE 或 RHI 验证。P4 原断言未改，偶发问题仍待观察。
 

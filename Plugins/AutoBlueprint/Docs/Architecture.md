@@ -543,6 +543,10 @@ Editor 模块中的 `Private/AssetIndex/` 独立观察 Texture2D、Widget Bluepr
 
 `ComponentMetadata` 负责可复用标记、描述和标签。布局仅提供后两者，编译成功后写入包内，整树回写和独立导出共用序列化。开发者手动标记的蓝图在索引中提供生成类、可用插槽和可编辑实例属性。预览在保存回调之外以 Designer 模式离屏绘制，失败时保留原图。索引和回写各自监听保存成功事件，均不主动再次保存蓝图。
 
+资产索引监听器在正常 Tick 合并保存快照。UE 5.3.2 的编辑器 PreExit 经 Super 调到 UEngine::PreExit，广播 OnEnginePreExit。随后 FEngineLoop::AppPreExit 依次广播 OnPreExit 和 OnExit，后者已注册 UObject 的 StaticExit。常规退出路径之后才调用 UnloadModulesAtShutdown。因 ReadScope 需要设置类默认对象，末批合并放在 OnEnginePreExit，ShutdownModule 仅停止监听。参见[退出约束](AssetIndex-Design.md#退出时的末批更新)。
+
+源码核对位置为 Runtime/Engine/Private/UnrealEngine.cpp 的 UEngine::PreExit、Runtime/Launch/Private/LaunchEngineLoop.cpp 的 Exit 和 AppPreExit，以及 Runtime/CoreUObject/Private/UObject/Obj.cpp 的 StaticExit 注册点。GEngine 缺失时不能假设收到提前通知。
+
 索引与布局回写界面通过 `AutoBlueprintText.h` 根据编辑器当前语言选取中文或英文。用户数据、布局字段和错误码独立于显示语言。
 
 ## 复用组件的实例属性
