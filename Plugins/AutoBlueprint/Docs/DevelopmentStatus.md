@@ -36,7 +36,7 @@
 | 一 · 资源索引与管理 | 5 项通过。v2 索引兼容读取 v1，收录材质、材质实例和字符串表，支持离线查询与按类型解析 |
 | 二 · 实例属性核心 | 6 项通过。生成预检、实例赋值、保存重载、索引、回写与独立导出已验收 |
 | 三 · 完整 Brush 与 FText | 已验收。方案 A 拒绝显式 Slate 色表引用。覆盖原生及组件 Brush、UI 材质、文本身份和字符串表。无对应本地化文本时由 Agent 按设计使用 U_ 前缀 |
-| 四 · 复杂属性与类引用 | 未授权。自定义结构、容器和 TSubclassOf。暂不实现 widget_ref |
+| 四 · 复杂属性与类引用 | [v3 公共类型设计](AssetIndex-v3.md)及验收计划已整理，编码未授权。覆盖结构体、容器和 TSubclassOf，不含 widget_ref |
 
 组件示例见 [三按钮布局](../Examples/instance_amounts.layout.json)。父类位于 [项目测试目录](../../../Source/ProjectOne/AutoBlueprintTests/InstanceAmountExample.h)。默认面额 1，两个覆盖值 5、10。省略继承组件默认值，支持的对象引用允许 null 清空。int64 用十进制字符串，枚举用内部名。
 
