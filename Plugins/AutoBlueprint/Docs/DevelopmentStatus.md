@@ -2,6 +2,8 @@
 
 **Widget Instance Properties 前三阶段均已验收通过。** 用户已确认第三阶段按方案 A 验收。保存资产后退出时的索引崩溃已复验通过并关闭。4.1 类型描述和索引已实现，等待 Review 和 UE 本地验收。4.2 尚未授权。
 
+4.1 Review 已调整类型识别和赋值检查，补充默认值校验、未保存结构体保护、清理确认后的复查及反射测试。基于 2f329df，待本地验证 Save All、清理期间恢复资产、立即退出及历史功能。尚未进入 4.2。
+
 ## 1. 分支与版本
 
 - 仓库 `xxxxxiaoming/ProjectOne`。集成分支 `feature_auto_blueprint_plugin`，当前功能开发分支 `feature_auto_blueprint_widget_instance_properties`。不要把工作区目录名当成分支名。
@@ -54,13 +56,13 @@
 
 1. 核对远程 HEAD 和最新验收记录，确认有无后续变更。
 2. 第三阶段见 [方案 A 本地验收结论](WidgetInstanceProperties-Validation.md)。其中记录的退出失败已在后续[资产索引专项复验](AssetIndex-Validation.md)中通过，原始记录保留。UE 5.3.2 的色表限制仍然存在，见 [BugWall 第 9 项](BugWall.md)。
-3. 按[验收第 4.4 节](WidgetInstanceProperties-Validation.md)先验 4.1。云端 Lua 8 个脚本及 Python 7 个脚本通过，其中资产索引 16 项通过。未执行 Win64 编译、编辑器自动化或真实保存退出。收到本地结果及明确授权后才进入 4.2。
+3. 按[验收第 4.1 节](WidgetInstanceProperties-Validation.md)先验 4.1。云端 Lua 8 个脚本及 Python 7 个脚本通过，其中资产索引 18 项通过。未执行 Win64 编译、编辑器自动化或真实保存退出。收到本地结果及明确授权后才进入 4.2。
 
 第三阶段云端检查基于 `86d8d30` 开发。Linux 下用仓库内 Lua 5.4.4 源码编译的临时解释器运行 8 个 Lua 脚本，Python 3 运行 7 个脚本，全部退出 0。资源索引 13/13，无跳过。新增[样例](../Examples/instance_appearance.layout.json)与 Schema 正反例通过。云端没有 UE 5.3.2 公共头文件和 Windows 编辑器，未执行本地编译、反射与 Designer 比对、自动化、保存重载、PIE 或 RHI 验证。P4 原断言未改，偶发问题仍待观察。
 
 ### 仅在相关回归或问题复现时使用
 
-普通渲染模式逐组运行以下命令，再按[验收文档](WidgetInstanceProperties-Validation.md)第 4.1、4.2 节复查。
+普通渲染模式逐组运行以下命令，再按[验收文档](WidgetInstanceProperties-Validation.md)第二阶段编译及三个按钮示例复查。
 
 ```text
 Automation RunTests AutoBlueprint.InstanceProperties

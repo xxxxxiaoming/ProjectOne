@@ -23,7 +23,7 @@
           "type": "FMoney",
           "kind": "struct",
           "type_ref": "/Script/ProjectOne.Money",
-          "assignable": true
+          "assignable": false
         },
         "Stock": {
           "type": "int32",

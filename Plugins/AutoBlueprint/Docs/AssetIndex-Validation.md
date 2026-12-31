@@ -110,7 +110,7 @@ python Plugins/AutoBlueprint/Scripts/Tools/query_asset_index.py --type WidgetBlu
 
 ### 4.4 v3 共享类型与迁移
 
-4.1 的操作与预期结果见[实例属性验收第 4.4 节](WidgetInstanceProperties-Validation.md)。完整重建前先备份旧索引，若仍须使用旧版插件，请在隔离副本验证。旧版不能读取 v3。
+4.1 的操作与预期结果见[实例属性验收第 4.1 节](WidgetInstanceProperties-Validation.md)。完整重建前先备份旧索引，若仍须使用旧版插件，请在隔离副本验证。旧版不能读取 v3。
 
 ## 5. 检查记录与本地验收
 

@@ -1,4 +1,5 @@
 #include "AssetIndex/IndexTypes.h"
+#include "AssetIndex/IndexDefaults.h"
 
 #include "AutoBlueprintText.h"
 #include "Dom/JsonObject.h"
@@ -47,8 +48,120 @@ namespace AutoBlueprint::AssetIndex
 
 	static bool ValidTypePath(const FString& Path)
 	{
-		return (Path.StartsWith(TEXT("/Script/"), ESearchCase::CaseSensitive) || Path.StartsWith(TEXT("/Game/"), ESearchCase::CaseSensitive))
+		const bool bNative = Path.StartsWith(TEXT("/Script/"), ESearchCase::CaseSensitive);
+
+		return (bNative ? !Path.Mid(8).Contains(TEXT("/")) : Path.StartsWith(TEXT("/Game/"), ESearchCase::CaseSensitive))
 			&& Path.Contains(TEXT(".")) && !Path.Contains(TEXT(":")) && Path.Len() < NAME_SIZE && FPackageName::IsValidObjectPath(Path);
+	}
+
+	static FString CompactIndexType(FString Value)
+	{
+		Value.ReplaceInline(TEXT(" "), TEXT(""));
+		Value.ReplaceInline(TEXT("\t"), TEXT(""));
+		Value.ReplaceInline(TEXT("\r"), TEXT(""));
+		Value.ReplaceInline(TEXT("\n"), TEXT(""));
+		return Value;
+	}
+
+	static bool IsIndexContainer(const FString& Kind)
+	{
+		return Kind == TEXT("array") || Kind == TEXT("set") || Kind == TEXT("map");
+	}
+
+	static bool MatchesIndexType(const FJsonObject& Field, const FString& Type, const FString& Kind)
+	{
+		const FString Cpp = CompactIndexType(Type);
+		const bool bContainer = Cpp.StartsWith(TEXT("TArray<")) || Cpp.StartsWith(TEXT("TMap<")) || Cpp.StartsWith(TEXT("TSet<"));
+		const bool bClass = Cpp.StartsWith(TEXT("TSubclassOf<"));
+		const bool bSpecial = Cpp == TEXT("FText") || Cpp == TEXT("FName") || Cpp == TEXT("FString")
+			|| Cpp == TEXT("FVector2D") || Cpp == TEXT("FMargin") || Cpp == TEXT("FColor")
+			|| Cpp == TEXT("FLinearColor") || Cpp == TEXT("FSlateBrush");
+
+		if (Cpp.IsEmpty() || (Kind.IsEmpty() && Field.HasField(TEXT("kind"))))
+		{
+			return false;
+		}
+
+		if (Kind.IsEmpty())
+		{
+			if (Field.HasField(TEXT("enum_values")) && (Cpp.Contains(TEXT("*")) || Cpp.StartsWith(TEXT("TObjectPtr<"))
+				|| bSpecial || Cpp == TEXT("bool") || Cpp == TEXT("float")
+				|| Cpp == TEXT("double") || Cpp == TEXT("int32") || Cpp == TEXT("int64") || Field.GetArrayField(TEXT("enum_values")).IsEmpty()))
+			{
+				return false;
+			}
+
+			if (Field.GetBoolField(TEXT("assignable")) && !Field.HasField(TEXT("enum_values"))
+				&& !bSpecial && Cpp != TEXT("int32") && Cpp != TEXT("int64") && Cpp != TEXT("float")
+				&& Cpp != TEXT("double") && Cpp != TEXT("bool") && !IsIndexAssetType(Cpp))
+			{
+				return false;
+			}
+
+			return !bContainer && !bClass;
+		}
+
+		// A field's shape was collected independently. Reject capabilities this reader cannot honour.
+		if (Field.GetBoolField(TEXT("assignable")))
+		{
+			return false;
+		}
+
+		if (Kind == TEXT("struct"))
+		{
+			return !bSpecial && Cpp.StartsWith(TEXT("F"), ESearchCase::CaseSensitive);
+		}
+
+		if (Kind == TEXT("class"))
+		{
+			FString Base;
+			FString Name;
+
+			if (!Field.HasTypedField<EJson::String>(TEXT("base_class"))
+				|| !Field.TryGetStringField(TEXT("base_class"), Base) || !Base.Split(TEXT("."), nullptr, &Name))
+			{
+				return false;
+			}
+
+			for (const TCHAR* Prefix : { TEXT("U"), TEXT("A"), TEXT("I") })
+			{
+				if (Cpp.Equals(FString(TEXT("TSubclassOf<")) + Prefix + Name + TEXT(">"), ESearchCase::CaseSensitive))
+				{
+					return true;
+				}
+			}
+
+			return false;
+		}
+
+		// Reconstruct the template from its children. Do not split nested C++ types on commas or '>'.
+		auto Child = [&](const TCHAR* Key, FString& Out)
+		{
+			const TSharedPtr<FJsonObject>* Item = nullptr;
+			FString Inner;
+
+			if (!Field.TryGetObjectField(Key, Item) || !(*Item)->TryGetStringField(TEXT("type"), Out))
+			{
+				return false;
+			}
+
+			(*Item)->TryGetStringField(TEXT("kind"), Inner);
+			Out = CompactIndexType(Out);
+			return !IsIndexContainer(Inner);
+		};
+
+		FString First;
+		FString Second;
+
+		if (Kind == TEXT("map"))
+		{
+			return Child(TEXT("key"), First) && Child(TEXT("value"), Second)
+				&& Cpp.Equals(TEXT("TMap<") + First + TEXT(",") + Second + TEXT(">"), ESearchCase::CaseSensitive);
+		}
+
+		const FString Prefix = Kind == TEXT("array") ? TEXT("TArray<") : TEXT("TSet<");
+
+		return IsIndexContainer(Kind) && Child(TEXT("element"), First) && Cpp.Equals(Prefix + First + TEXT(">"), ESearchCase::CaseSensitive);
 	}
 
 	struct FIndexTypeReader
@@ -89,7 +202,8 @@ namespace AutoBlueprint::AssetIndex
 				Basic->SetStringField(TEXT("declaring_class"), TEXT(""));
 			}
 
-			if (!Field->HasTypedField<EJson::Boolean>(TEXT("assignable")) || !Field->TryGetStringField(TEXT("type"), Type)
+			if (!Field->HasTypedField<EJson::Boolean>(TEXT("assignable"))
+				|| !Field->HasTypedField<EJson::String>(TEXT("type")) || !Field->TryGetStringField(TEXT("type"), Type)
 				|| Type.IsEmpty() || !ValidProperty(MakeShared<FJsonValueObject>(Basic)))
 			{
 				return Fail(Path);
@@ -97,13 +211,14 @@ namespace AutoBlueprint::AssetIndex
 
 			if (!Extra)
 			{
-				return true;
+				return MatchesIndexType(*Field, Type, Kind) || Fail(Path);
 			}
 
 			const bool bDefaults = Field->HasField(TEXT("defaults"));
 
 			if (!Field->HasTypedField<EJson::String>(TEXT("kind")) || !Field->TryGetStringField(TEXT("kind"), Kind) || Field->HasField(TEXT("enum_values"))
-				|| (bDefaults && (Depth != 1 || Field->HasField(TEXT("default_value")))))
+				|| !MatchesIndexType(*Field, Type, Kind) || Field->HasField(TEXT("default_value"))
+				|| (bDefaults && Depth != 1))
 			{
 				return Fail(Path);
 			}
@@ -111,7 +226,8 @@ namespace AutoBlueprint::AssetIndex
 			const int32 Count = Extra - int32(bDefaults);
 			FString Ref;
 
-			if (Kind.Equals(TEXT("struct"), ESearchCase::CaseSensitive) && Count == 2 && Field->TryGetStringField(TEXT("type_ref"), Ref))
+			if (Kind.Equals(TEXT("struct"), ESearchCase::CaseSensitive) && Count == 2
+				&& Field->HasTypedField<EJson::String>(TEXT("type_ref")) && Field->TryGetStringField(TEXT("type_ref"), Ref))
 			{
 				const auto* Found = Types.Find(Ref);
 
@@ -127,22 +243,6 @@ namespace AutoBlueprint::AssetIndex
 				{
 					Active.Remove(Ref);
 				};
-
-				if (bDefaults && !Field->HasTypedField<EJson::Object>(TEXT("defaults")))
-				{
-					return Fail(Path + TEXT(".defaults"));
-				}
-
-				if (bDefaults)
-				{
-					for (const auto& Pair : Field->GetObjectField(TEXT("defaults"))->Values)
-					{
-						if (!(*Found)->AsObject()->GetObjectField(TEXT("members"))->HasField(Pair.Key))
-						{
-							return Fail(Path + TEXT(".defaults.") + Pair.Key);
-						}
-					}
-				}
 
 				Used.Add(Ref, *Found);
 
@@ -191,6 +291,7 @@ namespace AutoBlueprint::AssetIndex
 	bool ValidateIndexTypes(FRecords& Records, const FIndexTypes& Types, FString& Error)
 	{
 		FIndexTypeReader Reader{ Types, Error, 100000, {}, {} };
+		FIndexDefaults Defaults{ Types, Error };
 
 		for (const auto& Pair : Types)
 		{
@@ -200,7 +301,8 @@ namespace AutoBlueprint::AssetIndex
 
 			if (!ValidTypePath(Pair.Key) || Pair.Value->Type != EJson::Object || Pair.Value->AsObject()->Values.Num() != 3
 				|| !Pair.Value->AsObject()->HasTypedField<EJson::String>(TEXT("name"))
-				|| !Pair.Value->AsObject()->TryGetStringField(TEXT("name"), Name) || Name.IsEmpty()
+				|| !Pair.Value->AsObject()->TryGetStringField(TEXT("name"), Name)
+				|| !Name.Equals(TEXT("F") + FPackageName::ObjectPathToObjectName(Pair.Key), ESearchCase::CaseSensitive)
 				|| !Pair.Value->AsObject()->TryGetStringField(TEXT("kind"), Kind) || !Kind.Equals(TEXT("struct"), ESearchCase::CaseSensitive)
 				|| !Pair.Value->AsObject()->TryGetObjectField(TEXT("members"), Members) || (*Members)->Values.Contains(FString()))
 			{
@@ -218,7 +320,10 @@ namespace AutoBlueprint::AssetIndex
 			{
 				for (const auto& Field : (*Fields)->Values)
 				{
-					if (!Reader.Visit(Field.Value, Pair.Key + TEXT(".") + Field.Key, 1, Pair.Value.Types))
+					const FString Path = Pair.Key + TEXT(".") + Field.Key;
+
+					if (!Reader.Visit(Field.Value, Path, 1, Pair.Value.Types)
+						|| !Defaults.Check(*Field.Value->AsObject(), Path))
 					{
 						return false;
 					}

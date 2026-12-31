@@ -1,7 +1,11 @@
 #include "AssetIndex/IndexTypes.h"
 
 #include "AutoBlueprintLog.h"
+#include "AutoBlueprintText.h"
 #include "Dom/JsonObject.h"
+#include "Engine/UserDefinedStruct.h"
+#include "Misc/PackageName.h"
+#include "UObject/Package.h"
 #include "Serialization/JsonSerializer.h"
 #include "UObject/UnrealType.h"
 #include "Widgets/InstanceProperties/InstanceProperties.h"
@@ -24,7 +28,7 @@ namespace AutoBlueprint::AssetIndex
 		FIndexTypes& Types;
 		int32 Remaining = 100000;
 
-		bool Describe(const FProperty& Property, FJsonObject& Field, int32 Depth)
+		bool DescribeProperty(const FProperty& Property, FJsonObject& Field, int32 Depth)
 		{
 			if (Depth > 16 || --Remaining < 0)
 			{
@@ -34,13 +38,15 @@ namespace AutoBlueprint::AssetIndex
 			FString Extended;
 			const FString Type = Property.GetCPPType(&Extended);
 
-			Field.SetStringField(TEXT("type"), Type + Extended);
-			InstanceProperties::Describe(Property, Field);
+			using InstanceProperties::EKind;
+			const EKind Kind = InstanceProperties::KindOf(Property);
 
-			// Keep the actual layout writer as the authority on assignability.
-			if (Property.ArrayDim != 1 || Field.GetBoolField(TEXT("assignable")))
+			Field.SetStringField(TEXT("type"), Type + Extended);
+			Field.SetBoolField(TEXT("assignable"), InstanceProperties::CanAssign(Kind));
+
+			if (Kind == EKind::Enum)
 			{
-				return true;
+				InstanceProperties::CollectEnumValues(Property, Field);
 			}
 
 			auto Child = [&](const TCHAR* Key, const FProperty& Inner)
@@ -48,47 +54,65 @@ namespace AutoBlueprint::AssetIndex
 				auto Description = MakeShared<FJsonObject>();
 
 				Field.SetObjectField(Key, Description);
-				return Describe(Inner, *Description, Depth + 1);
+				return DescribeProperty(Inner, *Description, Depth + 1);
 			};
 
-			if (const auto* Array = CastField<FArrayProperty>(&Property))
+			if (Kind == EKind::Array)
 			{
+				const auto* Array = CastFieldChecked<FArrayProperty>(&Property);
+
 				Field.SetStringField(TEXT("kind"), TEXT("array"));
 				return Child(TEXT("element"), *Array->Inner);
 			}
 
-			if (const auto* Set = CastField<FSetProperty>(&Property))
+			if (Kind == EKind::Set)
 			{
+				const auto* Set = CastFieldChecked<FSetProperty>(&Property);
+
 				Field.SetStringField(TEXT("kind"), TEXT("set"));
 				return Child(TEXT("element"), *Set->ElementProp);
 			}
 
-			if (const auto* Map = CastField<FMapProperty>(&Property))
+			if (Kind == EKind::Map)
 			{
+				const auto* Map = CastFieldChecked<FMapProperty>(&Property);
+
 				Field.SetStringField(TEXT("kind"), TEXT("map"));
 				return Child(TEXT("key"), *Map->KeyProp) && Child(TEXT("value"), *Map->ValueProp);
 			}
 
-			if (const auto* Class = CastField<FClassProperty>(&Property))
+			if (Kind == EKind::Class)
 			{
-				if (Class->MetaClass && Property.HasAnyPropertyFlags(CPF_UObjectWrapper))
-				{
-					Field.SetStringField(TEXT("kind"), TEXT("class"));
-					Field.SetStringField(TEXT("base_class"), Class->MetaClass->GetPathName());
-					Field.SetBoolField(TEXT("allow_abstract"), Property.GetBoolMetaData(TEXT("AllowAbstract")));
-				}
+				const auto* Class = CastFieldChecked<FClassProperty>(&Property);
 
+				Field.SetStringField(TEXT("kind"), TEXT("class"));
+				Field.SetStringField(TEXT("base_class"), Class->MetaClass->GetPathName());
+				Field.SetBoolField(TEXT("allow_abstract"), Property.GetBoolMetaData(TEXT("AllowAbstract")));
 				return true;
 			}
 
-			const auto* Struct = CastField<FStructProperty>(&Property);
-
-			if (!Struct || !Struct->Struct)
+			if (Kind != EKind::Struct)
 			{
 				return true;
 			}
 
+			const auto* Struct = CastFieldChecked<FStructProperty>(&Property);
 			const FString Path = Struct->Struct->GetPathName();
+
+			if (const auto* UserStruct = Cast<UUserDefinedStruct>(Struct->Struct))
+			{
+				const UPackage* Package = Struct->Struct->GetOutermost();
+
+				if (UserStruct->Status != UDSS_UpToDate || Package->IsDirty()
+					|| !FPackageName::DoesPackageExist(Package->GetName())
+					|| Struct->Struct->HasAnyFlags(RF_Transient))
+				{
+					UE_LOG(LogAutoBlueprint, Warning, TEXT("%s %s"), *Path, Ui(
+						TEXT("Unsaved or invalid structure. Compile, save and rebuild the asset index."),
+						TEXT("结构体尚未保存或编译无效，请编译、保存后重建资产索引。")));
+					return false;
+				}
+			}
 
 			Field.SetStringField(TEXT("kind"), TEXT("struct"));
 			Field.SetStringField(TEXT("type_ref"), Path);
@@ -118,7 +142,7 @@ namespace AutoBlueprint::AssetIndex
 				const FString Name = It->GetAuthoredName();
 				auto Member = MakeShared<FJsonObject>();
 
-				if (Name.IsEmpty() || Names.Contains(Name.ToLower()) || !Describe(**It, *Member, Depth + 1))
+				if (Name.IsEmpty() || Names.Contains(Name.ToLower()) || !DescribeProperty(**It, *Member, Depth + 1))
 				{
 					UE_LOG(LogAutoBlueprint, Warning, TEXT("Invalid index member / 索引成员无效 %s.%s"), *Path, *Name);
 					return false;
@@ -133,49 +157,84 @@ namespace AutoBlueprint::AssetIndex
 		}
 
 		// Defaults belong to this component, never to its shared type definition.
-		FIndexValue Default(const FProperty& Property, const void* Address, int32 Depth)
+		FIndexValue CollectDefaultValue(const FProperty& Property, const void* Address, int32 Depth)
 		{
 			if (Depth > 16 || --Remaining < 0 || Property.ArrayDim != 1)
 			{
 				return nullptr;
 			}
 
-			if (InstanceProperties::KindOf(Property) != InstanceProperties::EKind::Unsupported)
-			{
-				return InstanceProperties::IndexDefault(Property, Address);
-			}
+			using InstanceProperties::EKind;
+			const EKind Kind = InstanceProperties::KindOf(Property);
 
-			if (const auto* Struct = CastField<FStructProperty>(&Property))
+			if (Kind == EKind::Struct)
 			{
+				const auto* Struct = CastFieldChecked<FStructProperty>(&Property);
+
+				// Engine structs may have state that cannot be reconstructed from editable fields.
+				if (!InstanceProperties::IsProjectType(*Struct->Struct))
+				{
+					return nullptr;
+				}
+
 				auto Result = MakeShared<FJsonObject>();
 
 				for (TFieldIterator<FProperty> It(Struct->Struct); It; ++It)
 				{
-					if (IndexMember(**It))
+					if (!IndexMember(**It))
 					{
-						const auto Value = Default(**It, It->ContainerPtrToValuePtr<void>(Address), Depth + 1);
-
-						if (!Value)
-						{
-							return nullptr;
-						}
-
-						Result->SetField(It->GetAuthoredName(), Value);
+						return nullptr;
 					}
+
+					const auto Value = CollectDefaultValue(**It, It->ContainerPtrToValuePtr<void>(Address), Depth + 1);
+
+					if (!Value)
+					{
+						return nullptr;
+					}
+
+					Result->SetField(It->GetAuthoredName(), Value);
+				}
+
+				if (Result->Values.IsEmpty())
+				{
+					return nullptr;
 				}
 
 				return MakeShared<FJsonValueObject>(Result);
 			}
 
+			if (Kind == EKind::Class)
+			{
+				const auto* Class = CastFieldChecked<FClassProperty>(&Property);
+				const UClass* Object = Cast<UClass>(Class->GetObjectPropertyValue(Address));
+
+				if (!Object || !Object->IsChildOf(Class->MetaClass)
+					|| (Object->HasAnyClassFlags(CLASS_Abstract) && !Property.GetBoolMetaData(TEXT("AllowAbstract")))
+					|| !Object->GetPathName().StartsWith(TEXT("/Script/")))
+				{
+					return nullptr;
+				}
+
+				return MakeShared<FJsonValueString>(Object->GetPathName());
+			}
+
+			if (Kind != EKind::Array && Kind != EKind::Set && Kind != EKind::Map)
+			{
+				return InstanceProperties::IndexDefault(Property, Address);
+			}
+
 			TArray<FIndexValue> Values;
 
-			if (const auto* Array = CastField<FArrayProperty>(&Property))
+			if (Kind == EKind::Array)
 			{
+				const auto* Array = CastFieldChecked<FArrayProperty>(&Property);
+
 				FScriptArrayHelper Items(Array, Address);
 
 				for (int32 I = 0; I < Items.Num(); ++I)
 				{
-					if (auto Item = Default(*Array->Inner, Items.GetRawPtr(I), Depth + 1))
+					if (auto Item = CollectDefaultValue(*Array->Inner, Items.GetRawPtr(I), Depth + 1))
 					{
 						Values.Add(Item);
 					}
@@ -204,15 +263,17 @@ namespace AutoBlueprint::AssetIndex
 				return true;
 			};
 
-			if (const auto* Set = CastField<FSetProperty>(&Property))
+			if (Kind == EKind::Set)
 			{
+				const auto* Set = CastFieldChecked<FSetProperty>(&Property);
+
 				FScriptSetHelper Items(Set, Address);
 
 				for (int32 I = 0; I < Items.GetMaxIndex(); ++I)
 				{
 					if (Items.IsValidIndex(I))
 					{
-						auto Item = Default(*Set->ElementProp, Items.GetElementPtr(I), Depth + 1);
+						auto Item = CollectDefaultValue(*Set->ElementProp, Items.GetElementPtr(I), Depth + 1);
 
 						if (!Item || !Insert(Item, Item))
 						{
@@ -221,8 +282,10 @@ namespace AutoBlueprint::AssetIndex
 					}
 				}
 			}
-			else if (const auto* Map = CastField<FMapProperty>(&Property))
+			else if (Kind == EKind::Map)
 			{
+				const auto* Map = CastFieldChecked<FMapProperty>(&Property);
+
 				FScriptMapHelper Items(Map, Address);
 
 				for (int32 I = 0; I < Items.GetMaxIndex(); ++I)
@@ -232,8 +295,8 @@ namespace AutoBlueprint::AssetIndex
 						continue;
 					}
 
-					auto Key = Default(*Map->KeyProp, Items.GetKeyPtr(I), Depth + 1);
-					auto Value = Default(*Map->ValueProp, Items.GetValuePtr(I), Depth + 1);
+					auto Key = CollectDefaultValue(*Map->KeyProp, Items.GetKeyPtr(I), Depth + 1);
+					auto Value = CollectDefaultValue(*Map->ValueProp, Items.GetValuePtr(I), Depth + 1);
 					auto Pair = MakeShared<FJsonObject>();
 
 					if (!Key || !Value)
@@ -265,14 +328,14 @@ namespace AutoBlueprint::AssetIndex
 	{
 		FIndexReflection Reflection{ Types };
 
-		if (!Reflection.Describe(Property, Field, 1))
+		if (!Reflection.DescribeProperty(Property, Field, 1))
 		{
 			return false;
 		}
 
 		if (Field.HasField(TEXT("kind")))
 		{
-			if (auto Defaults = Reflection.Default(Property, Value, 1))
+			if (auto Defaults = Reflection.CollectDefaultValue(Property, Value, 1))
 			{
 				Field.SetField(TEXT("defaults"), Defaults);
 			}

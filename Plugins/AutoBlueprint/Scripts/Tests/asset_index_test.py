@@ -39,7 +39,7 @@ class QueryTests(unittest.TestCase):
             self.assertNotEqual(p.returncode, 0)
             self.assertTrue(p.stderr)
             self.assertEqual(p.stdout, b"")
-            return
+            return p.stderr.decode()
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertEqual(p.stderr, b"")
         self.assertNotIn(b"local_status", p.stdout)
@@ -57,11 +57,53 @@ class QueryTests(unittest.TestCase):
         product = card["properties"]["exposed_properties"]["ProductInfo"]
         item = cart["properties"]["exposed_properties"]["ItemInfo"]
         self.assertEqual(product["members"], item["members"])
+        cost = product["members"]["Cost"]
+        self.assertFalse(product["assignable"])
+        self.assertFalse(cost["assignable"])
+        self.assertTrue(product["members"]["Stock"]["assignable"])
+        self.assertTrue(all(cost["members"][key]["assignable"] for key in ("Price", "Currency")))
         self.assertEqual(product["members"]["Cost"]["members"]["Price"]["type"], "float")
         self.assertEqual([p["defaults"]["Cost"]["Price"] for p in (product, item)], [10, 20])
         self.assertEqual(self.invoke("--property", "ProductInfo", "--assignable"), [])
         self.assertNotIn("members", fields["ProductInfo"])
         self.assertEqual(card["properties"]["exposed_properties"]["Variants"]["element"]["members"], item["members"])
+
+    def test_review_cases(self):
+        cases = json.loads((Path(__file__).parent / "Fixtures/IndexReview.json").read_text(encoding="utf-8"))
+        for case in cases:
+            with self.subTest(case=case["name"]):
+                _, fields = self.v3()
+                fields["Probe"] = case["field"]
+                self.save()
+                if case["valid"]:
+                    card, = self.invoke("--property", "Probe")
+                    self.assertEqual(card["properties"]["exposed_properties"]["Probe"], case["field"])
+                    continue
+                for args in ((), ("--raw",), ("--name", "NoMatch")):
+                    error = self.invoke(*args, success=False)
+                    self.assertIn("Probe", error)
+                    if case["name"] == "Price string":
+                        self.assertIn("Probe.defaults.Cost.Price", error)
+
+    def test_indirect_container(self):
+        types, fields = self.v3()
+        members = types["/Script/ProjectOne.Money"]["members"]
+        members["Codes"] = dict(type="TArray<int32>", kind="array", assignable=False,
+                                element=dict(type="int32", assignable=True))
+        defaults = fields["ProductInfo"]["defaults"]
+        defaults["Cost"]["Codes"] = [1, 2]
+        fields["Variants"]["defaults"] = [defaults]
+        cart = self.root["assets"]["/Game/UI/WBP_CartItem.WBP_CartItem"]
+        cart["properties"]["exposed_properties"]["ItemInfo"]["defaults"]["Cost"]["Codes"] = []
+        self.save()
+        self.invoke("--raw")
+        defaults["Cost"]["Codes"] = [1] * 100001
+        self.save()
+        self.invoke("--raw", success=False)
+        defaults["Cost"]["Codes"] = []
+        defaults["Cost"]["Currency"] = "x" * (16 * 1024 * 1024)
+        self.save()
+        self.invoke("--raw", success=False)
 
     def test_nested_descriptors(self):
         types, fields = self.v3()

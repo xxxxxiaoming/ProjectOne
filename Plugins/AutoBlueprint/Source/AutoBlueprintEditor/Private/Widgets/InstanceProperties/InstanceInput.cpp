@@ -13,7 +13,7 @@
 
 namespace AutoBlueprint::InstanceProperties
 {
-	static bool Decimal(const FString& Text, int64& Out)
+	bool Decimal(const FString& Text, int64& Out)
 	{
 		const bool Negative = Text.StartsWith(TEXT("-"));
 		const int32 Start = Negative ? 1 : 0;
@@ -227,7 +227,7 @@ namespace AutoBlueprint::InstanceProperties
 					Code = TEXT("UNKNOWN_INSTANCE_PROPERTY");
 					Message = Ui(TEXT("Unknown property. Use the exact reflected property name."), TEXT("找不到该属性，请使用反射中的准确名称。"));
 				}
-				else if (!CanBeExposed(*Field) || KindOf(*Field) == EKind::Unsupported)
+				else if (!CanBeExposed(*Field) || !CanAssign(KindOf(*Field)))
 				{
 					Code = TEXT("UNASSIGNABLE_INSTANCE_PROPERTY");
 					Message = Ui(TEXT("Property is not instance editable or has an unsupported type."), TEXT("属性不可编辑或不支持赋值。"));

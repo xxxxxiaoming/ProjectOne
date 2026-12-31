@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 import re
+import struct
 import sys
 
 
@@ -113,6 +114,139 @@ CHILDREN = {"array": ("element",), "set": ("element",), "map": ("key", "value")}
 EXTRA = {**CHILDREN, "struct": ("type_ref",), "class": ("base_class", "allow_abstract")}
 
 
+MAX_FLOAT = 3.4028234663852886e38
+FIXED = {"FColor": 4, "FLinearColor": 4, "FMargin": 4, "FVector2D": 2}
+CONTAINERS = {"array": "TArray", "set": "TSet", "map": "TMap"}
+ASSET_NAMES = ("UTexture", "UTexture2D", "UMaterial", "UMaterialInterface", "UMaterialInstance", "UMaterialInstanceConstant")
+BRUSH_MODES = {
+    "draw_as": ("NoDrawType", "Image", "Box", "Border", "RoundedBox"),
+    "tiling": ("NoTile", "Horizontal", "Vertical", "Both"),
+    "mirroring": ("NoMirror", "Horizontal", "Vertical", "Both"),
+    "rounding_type": ("FixedRadius", "HalfHeightRadius"),
+}
+
+
+def compact_type(name):
+    # UE adds spaces before closing nested template brackets and after TSubclassOf.
+    return re.sub(r"\s+", "", name)
+
+
+def asset_type(cpp):
+    return any(cpp in (name + "*", f"TObjectPtr<{name}>") for name in ASSET_NAMES)
+
+
+def check_shape(field, path):
+    kind = field.get("kind")
+    cpp = compact_type(field["type"])
+    if not cpp:
+        raise ValueError(f"{path}: empty type")
+    if kind and field["assignable"]:
+        raise ValueError(f"{path}: complex assignment not supported in 4.1")
+    if kind in CONTAINERS:
+        children = [field[key] for key in CHILDREN[kind]]
+        if any(not isinstance(c, dict) or not isinstance(c.get("type"), str)
+               or c.get("kind") in tuple(CONTAINERS) for c in children):
+            raise ValueError(f"{path}: invalid or directly nested container")
+        expected = CONTAINERS[kind] + "<" + ",".join(compact_type(c["type"]) for c in children) + ">"
+        if cpp != expected:
+            raise ValueError(f"{path}: expected {expected}, received {cpp}")
+    elif kind == "class":
+        base = field["base_class"]
+        if not isinstance(base, str) or len(base) >= 1024 or not TYPE_PATH.fullmatch(base):
+            raise ValueError(f"{path}: invalid base_class")
+        name = base.rsplit(".", 1)[1]
+        if cpp not in {f"TSubclassOf<{prefix}{name}>" for prefix in ("U", "A", "I")}:
+            raise ValueError(f"{path}: class does not match {base}")
+    elif kind == "struct":
+        if cpp in (*FIXED, "FSlateBrush", "FText", "FName", "FString") or not cpp.startswith("F"):
+            raise ValueError(f"{path}: invalid struct type {cpp}")
+    elif cpp.startswith(("TMap<", "TSet<", "TArray<", "TSubclassOf<")):
+        raise ValueError(f"{path}: missing complex type description")
+    elif (field["assignable"] and "enum_values" not in field and not asset_type(cpp)
+          and cpp not in (*FIXED, "FSlateBrush", "FText", "FName", "FString", "int32", "int64", "float", "double", "bool")):
+        raise ValueError(f"{path}: unsupported assignment to {cpp}")
+    if "enum_values" in field and ("*" in cpp or cpp.startswith("TObjectPtr<") or not field["enum_values"]
+                                   or cpp in (*FIXED, "bool", "int32", "int64", "float", "double",
+                                              "FText", "FName", "FString", "FSlateBrush")):
+        raise ValueError(f"{path}: incompatible enum_values")
+
+
+def number(value, low=-MAX_FLOAT, high=MAX_FLOAT):
+    return type(value) in (int, float) and low <= value <= high
+
+
+def vector(value, length, low=-MAX_FLOAT, high=MAX_FLOAT):
+    return isinstance(value, list) and len(value) == length and all(number(v, low, high) for v in value)
+
+
+def valid_brush(value, outline=False):
+    if not isinstance(value, dict) or not value:
+        return False
+    for name, part in value.items():
+        if name in BRUSH_MODES and outline == (name == "rounding_type"):
+            valid = part in BRUSH_MODES[name]
+        elif name == ("color" if outline else "tint"):
+            valid = (part in ("UseStyle", "Foreground", "SubduedForeground") or vector(part, 4, 0, 1)
+                     or isinstance(part, dict) and set(part) == {"specified"} and vector(part["specified"], 4))
+        elif outline:
+            valid = (name == "corner_radii" and vector(part, 4, 0)
+                     or name == "width" and number(part, 0)
+                     or name == "use_brush_transparency" and type(part) is bool)
+        else:
+            valid = (name == "resource" and part is None
+                     or name == "image_size" and vector(part, 2, 0)
+                     or name == "margin" and vector(part, 4, 0, 1)
+                     or name == "outline_settings" and valid_brush(part, True))
+        if not valid:
+            return False
+    return True
+
+
+def scalar_default(field, value, path):
+    cpp = compact_type(field["type"])
+    text = isinstance(value, str)
+    if "enum_values" in field:
+        valid = any(value == choice["name"] for choice in field["enum_values"])
+    elif cpp == "bool":
+        valid = type(value) is bool
+    elif cpp == "int32":
+        valid = number(value, -(2**31), 2**31 - 1) and int(value) == value
+    elif cpp == "int64":
+        if text and re.fullmatch(r"-?[0-9]+", value):
+            digits = value.lstrip("-").lstrip("0") or "0"
+            if len(digits) <= 19:
+                parsed = -int(digits) if value.startswith("-") else int(digits)
+                if -(2**63) <= parsed < 2**63:
+                    return parsed
+        valid = False
+    elif cpp in ("float", "double"):
+        limit = MAX_FLOAT if cpp == "float" else sys.float_info.max
+        valid = number(value, -limit, limit)
+        if valid and cpp == "float":
+            return struct.unpack("f", struct.pack("f", value))[0]
+    elif cpp in ("FString", "FName"):
+        valid = text and (cpp != "FName" or len(value.encode("utf-16-le")) < 2048)
+        if valid and cpp == "FName":
+            return value.casefold()
+    elif cpp in FIXED:
+        limit = sys.float_info.max if cpp == "FVector2D" else MAX_FLOAT
+        valid = vector(value, FIXED[cpp], -limit, limit)
+        if valid and cpp == "FColor":
+            valid = all(0 <= v <= 255 and int(v) == v for v in value)
+        if valid:
+            return tuple(value)
+    elif cpp == "FText":
+        valid = text or (isinstance(value, dict) and set(value) == {"namespace", "key", "source"}
+                         and all(isinstance(v, str) for v in value.values()) and value["key"])
+    elif cpp == "FSlateBrush":
+        valid = valid_brush(value)
+    else:
+        valid = value is None and asset_type(cpp)
+    if not valid:
+        raise ValueError(f"{path}: expected {cpp}, received {type(value).__name__} ({str(value)[:64]})")
+    return value if not isinstance(value, (list, dict)) else json.dumps(value, sort_keys=True)
+
+
 class TypeGraph:
     """Check every edge, even when filters or --raw hide the offending widget."""
 
@@ -120,13 +254,15 @@ class TypeGraph:
         if not isinstance(types, dict):
             raise ValueError("invalid types")
         self.types = types
+        self.values_left = 100_000
+        self.default_bytes = 16 * 1024 * 1024
         self.remaining = 100_000
         self.bytes_left = 16 * 1024 * 1024
         self.names(types, "types")
         for path, item in types.items():
-            if (not TYPE_PATH.fullmatch(path) or not isinstance(item, dict)
+            if (len(path) >= 1024 or not TYPE_PATH.fullmatch(path) or not isinstance(item, dict)
                     or set(item) != {"name", "kind", "members"} or item["kind"] != "struct"
-                    or not isinstance(item["name"], str) or not item["name"]):
+                    or item["name"] != "F" + path.rsplit(".", 1)[1]):
                 raise ValueError(f"invalid type {path}")
             self.names(item["members"], path)
 
@@ -157,9 +293,10 @@ class TypeGraph:
             if kind:
                 allowed.add("defaults")
         if (field.keys() - allowed or not set(required) <= field.keys()
-                or ("defaults" in field and "default_value" in field)):
+                or (kind and "default_value" in field)):
             raise ValueError(f"invalid fields at {path}")
         if not expand:
+            check_shape(field, path)
             basic = {k: v for k, v in field.items() if k not in (*required, "kind", "defaults")}
             if depth > 1:
                 basic["declaring_class"] = ""
@@ -174,9 +311,6 @@ class TypeGraph:
             target = self.types.get(ref) if isinstance(ref, str) else None
             if not target or ref in stack or target["name"] != field["type"]:
                 raise ValueError(f"missing, mismatched or cyclic reference at {path}: {ref}")
-            if "defaults" in field and (not isinstance(field["defaults"], dict)
-                                        or field["defaults"].keys() - target["members"].keys()):
-                raise ValueError(f"invalid structure defaults at {path}")
             members = {}
             for name, child in target["members"].items():
                 value = self.visit(child, f"{path}.{name}", depth + 1, stack + (ref,), expand)
@@ -192,7 +326,53 @@ class TypeGraph:
             raise ValueError(f"invalid container defaults at {path}")
         for key in CHILDREN.get(kind, ()):
             result[key] = self.visit(field[key], f"{path}.{key}", depth + 1, stack, expand)
+        if not expand and "defaults" in field:
+            value = field["defaults"]
+            self.default_bytes -= len(json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+            if self.default_bytes < 0:
+                raise ValueError(f"{path}.defaults: size limit exceeded")
+            self.check_default(field, value, path + ".defaults")
         return result
+
+    def check_default(self, field, value, path, depth=1):
+        self.values_left -= 1
+        if depth > 16 or self.values_left < 0:
+            raise ValueError(f"{path}: default limit exceeded")
+        kind = field.get("kind")
+        if kind == "struct":
+            members = self.types[field["type_ref"]]["members"]
+            if not members or not isinstance(value, dict) or value.keys() != members.keys():
+                diff = sorted(set(value) ^ set(members)) if isinstance(value, dict) else []
+                location = f"{path}.{diff[0]}" if diff else path
+                raise ValueError(f"{location}: expected complete structure, differing members {diff[:3]}")
+            return tuple(self.check_default(child, value[name], f"{path}.{name}", depth + 1)
+                         for name, child in members.items())
+        if kind == "class":
+            if not isinstance(value, str) or not value.startswith("/Script/") or len(value) >= 1024 or not TYPE_PATH.fullmatch(value):
+                raise ValueError(f"{path}: expected native class path")
+            return value.casefold()
+        if kind not in CHILDREN:
+            return scalar_default(field, value, path)
+        if not isinstance(value, list):
+            raise ValueError(f"{path}: expected array")
+        keys = set()
+        items = []
+        for i, entry in enumerate(value):
+            at = f"{path}[{i}]"
+            if kind == "map":
+                if not isinstance(entry, dict) or set(entry) != {"key", "value"}:
+                    raise ValueError(f"{at}: expected key and value")
+                key = self.check_default(field["key"], entry["key"], at + ".key", depth + 1)
+                item = self.check_default(field["value"], entry["value"], at + ".value", depth + 1)
+                items.append((key, item))
+            else:
+                key = self.check_default(field["element"], entry, at, depth + 1)
+                items.append(key)
+            if kind != "array":
+                if key in keys:
+                    raise ValueError(f"{at}: duplicate {kind} key or element")
+                keys.add(key)
+        return tuple(items) if kind == "array" else frozenset(items)
 
     def expand(self, path, entry):
         props = entry["properties"]

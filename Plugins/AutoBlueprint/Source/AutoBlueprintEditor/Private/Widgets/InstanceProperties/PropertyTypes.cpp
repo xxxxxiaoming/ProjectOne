@@ -20,11 +20,11 @@
 
 namespace AutoBlueprint::InstanceProperties
 {
-	static bool IsProjectClass(const UClass& Owner)
+	bool IsProjectType(const UStruct& Owner)
 	{
 		const FString Package = Owner.GetOutermost()->GetName();
 
-		if (!Owner.HasAnyClassFlags(CLASS_Native))
+		if (!Package.StartsWith(TEXT("/Script/")))
 		{
 			return Package.StartsWith(TEXT("/Game/"));
 		}
@@ -44,7 +44,7 @@ namespace AutoBlueprint::InstanceProperties
 			|| Field.HasAnyPropertyFlags(CPF_DisableEditOnInstance | CPF_EditConst | CPF_BlueprintReadOnly
 				| CPF_Transient | CPF_Deprecated | CPF_EditorOnly)
 			|| Field.HasMetaData(TEXT("BindWidget")) || Field.HasMetaData(TEXT("BindWidgetOptional"))
-			|| !IsProjectClass(*Owner))
+			|| !IsProjectType(*Owner))
 		{
 			return false;
 		}
@@ -191,6 +191,28 @@ namespace AutoBlueprint::InstanceProperties
 			{
 				return EKind::LinearColor;
 			}
+
+			return Struct->Struct ? EKind::Struct : EKind::Unsupported;
+		}
+
+		if (Field.IsA<FArrayProperty>())
+		{
+			return EKind::Array;
+		}
+
+		if (Field.IsA<FSetProperty>())
+		{
+			return EKind::Set;
+		}
+
+		if (Field.IsA<FMapProperty>())
+		{
+			return EKind::Map;
+		}
+
+		if (const auto* Class = CastField<FClassProperty>(&Field))
+		{
+			return Class->MetaClass && Field.HasAnyPropertyFlags(CPF_UObjectWrapper) ? EKind::Class : EKind::Unsupported;
 		}
 
 		if (AcceptsAsset(Field, TEXT("Texture2D")) || AcceptsAsset(Field, TEXT("Material"))
@@ -202,17 +224,33 @@ namespace AutoBlueprint::InstanceProperties
 		return EKind::Unsupported;
 	}
 
-	void Describe(const FProperty& Field, FJsonObject& Description)
+	bool CanAssign(EKind Kind)
 	{
-		const EKind Kind = KindOf(Field);
-
-		Description.SetBoolField(TEXT("assignable"), Kind != EKind::Unsupported);
-
-		if (Kind != EKind::Enum)
+		switch (Kind)
 		{
-			return;
+		case EKind::Boolean:
+		case EKind::Int32:
+		case EKind::Int64:
+		case EKind::Float:
+		case EKind::Double:
+		case EKind::String:
+		case EKind::Name:
+		case EKind::Enum:
+		case EKind::Vector2D:
+		case EKind::Margin:
+		case EKind::Color:
+		case EKind::LinearColor:
+		case EKind::Asset:
+		case EKind::Brush:
+		case EKind::Text:
+			return true;
+		default:
+			return false;
 		}
+	}
 
+	void CollectEnumValues(const FProperty& Field, FJsonObject& Description)
+	{
 		const UEnum& Enum = *EnumOf(Field);
 		TArray<TSharedPtr<FJsonValue>> Values;
 

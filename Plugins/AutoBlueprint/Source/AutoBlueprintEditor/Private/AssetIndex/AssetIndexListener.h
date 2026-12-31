@@ -36,6 +36,8 @@ namespace AutoBlueprint::AssetIndex
 		TSet<TWeakObjectPtr<UBlueprint>> Watching;
 		TSet<TWeakObjectPtr<UBlueprint>> Recompiled;
 		TMap<FString, TWeakObjectPtr<UWidgetBlueprint>> PreviewRequests;
+		// Retry only on an ordinary tick after Save All. Never load or inspect assets during shutdown.
+		TMap<FString, TWeakObjectPtr<UWidgetBlueprint>> RetryWidgets;
 		FRecords Pending;
 		FTSTicker::FDelegateHandle TickHandle;
 	};

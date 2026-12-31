@@ -114,6 +114,14 @@ namespace AutoBlueprint::AssetIndex
 			}
 		}
 
+		if (!RetryWidgets.IsEmpty())
+		{
+			UE_LOG(LogAutoBlueprint, Warning, TEXT("%s"), Ui(
+				TEXT("Some saved widgets could not be indexed before shutdown. Rebuild the index."),
+				TEXT("退出前部分已保存组件未能登记，请重建资产索引。")));
+		}
+
+		RetryWidgets.Reset();
 		Watching.Reset();
 		Recompiled.Reset();
 		PreviewRequests.Reset();
@@ -163,15 +171,19 @@ namespace AutoBlueprint::AssetIndex
 			FIndexRecord Item;
 			const bool bCompiled = Recompiled.Remove(Blueprint) > 0;
 
+			RetryWidgets.Remove(Path);
+
 			if (!DescribeWidget(*Blueprint, Item))
 			{
 				Pending.Remove(Path);
-				PreviewRequests.Remove(Path);
-				UE_LOG(LogAutoBlueprint, Warning, TEXT("%s %s"), *Path, Ui(TEXT("Cannot index saved component."), TEXT("无法登记已保存的组件。")));
-				return;
+				RetryWidgets.Add(Path, Blueprint);
+			}
+			else
+			{
+				Pending.Add(Path, Item);
 			}
 
-			if (Item.bReusable && (bCompiled || PreviewRequests.Contains(Path)))
+			if ((Item.bReusable || RetryWidgets.Contains(Path)) && (bCompiled || PreviewRequests.Contains(Path)))
 			{
 				PreviewRequests.Add(Path, Blueprint);
 			}
@@ -179,8 +191,6 @@ namespace AutoBlueprint::AssetIndex
 			{
 				PreviewRequests.Remove(Path);
 			}
-
-			Pending.Add(Path, MoveTemp(Item));
 		}
 		else if (Asset->IsA<UUserDefinedStruct>())
 		{
@@ -228,6 +238,28 @@ namespace AutoBlueprint::AssetIndex
 		}
 
 		TickHandle.Reset();
+
+		// A dependent structure may have been saved after the widget in the same Save All.
+		const auto Retry = MoveTemp(RetryWidgets);
+
+		for (const auto& Pair : Retry)
+		{
+			UWidgetBlueprint* Blueprint = Pair.Value.Get();
+			FIndexRecord Item;
+
+			if (Blueprint && Blueprint->GetPathName() == Pair.Key && !Blueprint->GetOutermost()->IsDirty()
+				&& DescribeWidget(*Blueprint, Item))
+			{
+				Pending.Add(Pair.Key, MoveTemp(Item));
+			}
+			else
+			{
+				PreviewRequests.Remove(Pair.Key);
+				UE_LOG(LogAutoBlueprint, Warning, TEXT("%s %s"), *Pair.Key,
+					Ui(TEXT("Save dependencies and rebuild the index."), TEXT("请保存依赖并重建索引。")));
+			}
+		}
+
 		Flush(true);
 
 		// delete this callback.

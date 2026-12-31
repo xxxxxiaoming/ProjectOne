@@ -202,6 +202,41 @@ namespace AutoBlueprint::AssetIndex
 		}
 	};
 
+	bool PlanIndexCleanup(const FSnapshot& Original, const TSet<FString>& Selected,
+		TFunctionRef<bool(const FString&)> CanRemove, FRecords& Kept, TArray<FString>& Removed, FString& Error)
+	{
+		Kept = Original.Records;
+		Removed.Reset();
+
+		for (const FString& Path : Selected)
+		{
+			if (!CanRemove(Path))
+			{
+				return false;
+			}
+
+			Kept.Remove(Path);
+		}
+
+		FIndexTypes Retained;
+
+		if (!GatherIndexTypes(Kept, Retained, Error))
+		{
+			return false;
+		}
+
+		for (const auto& Pair : Original.Types)
+		{
+			if (!Retained.Contains(Pair.Key))
+			{
+				Removed.Add(Pair.Key);
+			}
+		}
+
+		Removed.Sort();
+		return true;
+	}
+
 	static void Notify(const FString& Message)
 	{
 		FMessageDialog::Open(EAppMsgType::Ok, FText::FromString(Message));
@@ -349,34 +384,18 @@ namespace AutoBlueprint::AssetIndex
 					return;
 				}
 
-				Review.Preview.Updated = Original.Records;
-
-				for (const FString& Path : Review.Decision->Selected)
+				auto CanRemove = [&Scope](const FString& Path)
 				{
-					if (!Scope.Contains(Path) || IsStaleIndexEntry(Path))
-					{
-						Review.Preview.Updated.Remove(Path);
-					}
-				}
+					return !Scope.Contains(Path) || IsStaleIndexEntry(Path);
+				};
 
-				FIndexTypes Retained;
 				TArray<FString> Removed;
 
-				if (!GatherIndexTypes(Review.Preview.Updated, Retained, Error))
+				if (!PlanIndexCleanup(Original, Review.Decision->Selected, CanRemove, Review.Preview.Updated, Removed, Error))
 				{
-					Notify(Error);
-					return;
+					Notify(Ui(TEXT("Assets changed. Review again."), TEXT("资产状态已变化，请重新核对预览。")));
+					continue;
 				}
-
-				for (const auto& Pair : Original.Types)
-				{
-					if (!Retained.Contains(Pair.Key))
-					{
-						Removed.Add(Pair.Key);
-					}
-				}
-
-				Removed.Sort();
 
 				if (!Removed.IsEmpty())
 				{
@@ -387,6 +406,18 @@ namespace AutoBlueprint::AssetIndex
 					{
 						return;
 					}
+				}
+
+				// Git/LFS may restore a package while the second dialog is open.
+				TArray<FString> FinalRemoved;
+
+				if (!WaitForRegistry() || !Scope.IsCurrent() || !Original.Matches(File)
+					|| !Review.Tables.Matches(File)
+					|| !PlanIndexCleanup(Original, Review.Decision->Selected, CanRemove, Review.Preview.Updated, FinalRemoved, Error)
+					|| Removed != FinalRemoved)
+				{
+					Notify(Ui(TEXT("Cleanup inputs changed. Review again."), TEXT("清理条件已变化，请重新核对预览。")));
+					continue;
 				}
 			}
 

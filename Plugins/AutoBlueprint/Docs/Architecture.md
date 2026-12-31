@@ -541,6 +541,8 @@ Editor 模块中的 `Private/AssetIndex/` 独立观察 Texture2D、Widget Bluepr
 
 4.1 引入 [AssetIndex v3 公共类型定义](AssetIndex-v3.md)。新建索引及确认完整重建写 v3，已有 v1、v2 在确认重建前增量写入 v2。IndexReflection 从已保存组件提取类型和独立默认值，IndexTypes 检查引用并按组件保留所需定义。不同组件对同一路径给出冲突定义时拒绝发布，请先保存相关组件并完整重建。Python 查询默认展开结构体，--raw 查看原始记录。复杂属性仍不可通过布局赋值。
 
+PropertyTypes.cpp 的 CanBeExposed 判断能否公开，KindOf 识别属性，CanAssign 控制布局输入及回写、导出。IndexReflection.cpp 按类型生成描述和默认值。IndexTypes.cpp 核对类型引用及模板，IndexDefaults.cpp 逐层检查默认值。
+
 读取兼容 v1、v2、v3。每张 StringTable 的源文单独保存在 `UIBlueprintResources/StringTables/` 下。先发布变更的明细，再更新主索引，失败时报告已写入文件及出错路径。布局验证和构建通过 `Assets/ResourceType` 判断实际类型及使用限制，`FResolvedResources` 在导入 PNG 前解析已有对象并持有强引用。见[实例属性方案](WidgetInstanceProperties-Design.md#3-索引与资源)。
 
 `ComponentMetadata` 负责可复用标记、描述和标签。布局仅提供后两者，编译成功后写入包内，整树回写和独立导出共用序列化。开发者手动标记的蓝图在索引中提供生成类、可用插槽和可编辑实例属性。预览在保存回调之外以 Designer 模式离屏绘制，失败时保留原图。索引和回写各自监听保存成功事件，均不主动再次保存蓝图。

@@ -1,6 +1,6 @@
 # Widget Instance Properties 验收
 
-配套[实现方案](WidgetInstanceProperties-Design.md)和[开发计划](WidgetInstanceProperties-Plan.md)。验收状态以第 5 节为准。第一阶段见第 1 至 4 节，第二阶段见第 1 节及第 4.1、4.2 节。第三阶段见第 1 节及第 4.3 节，Brush 增加 UI 域材质。
+配套[实现方案](WidgetInstanceProperties-Design.md)和[开发计划](WidgetInstanceProperties-Plan.md)。验收状态以第 5 节为准。第一阶段见第 1 至 4 节，第二阶段见第 1 节及第二阶段两项。第三阶段见第 1 节及第三阶段专项，Brush 增加 UI 域材质。
 
 ## 1. 离线回归
 
@@ -68,7 +68,7 @@ python -X utf8 $query --directory /Game/UI/IndexCheck/ --key Confirm --text 确�
 
 结束后仅移除本次测试创建的资产和明细，恢复测试前的索引和目录配置，核对 Git 差异。
 
-### 4.1 第二阶段 · 编译和自动化
+### 第二阶段 · 编译和自动化
 
 重新编译 ProjectOneEditor，包含项目模块新增的示例父类。运行第 1 节全部脚本，再在普通 D3D12 编辑器中逐组运行以下命令。
 
@@ -86,7 +86,7 @@ Automation RunTests AutoBlueprint.P6
 - `RoundTrip` 编译保存并卸载父蓝图，重载并实例化，检查模板、显示文字和默认值。导出仅保留两处金额覆盖。然后修改不支持的数组，验证独立导出和关联回写各报告一个跳过项，并用结果重新生成。两次操作预期各有一条 `INSTANCE_PROPERTY_SKIPPED` 警告。
 - 自动化创建的蓝图位于 `/Game/UI/AutoBlueprintTests/P11_<GUID>/`，不进共享索引。比较前后共享设置与索引，结束后在 Content Browser 仅移除本轮目录。
 
-### 4.2 第二阶段 · 三个按钮共用一个蓝图
+### 第二阶段 · 三个按钮共用一个蓝图
 
 1. 在测试工作区创建 Widget Blueprint，选父类 `InstanceAmountExample`，保存到 `/Game/UI/AutoBlueprintTests/Instances/WBP_DenomButton`。添加 Button，子控件为名叫 `AmountLabel` 的 TextBlock。示例父类在 NativePreConstruct 显示 Amount，初始值 1。编译保存，标记为可复用并再保存。确保目录在索引范围内。
 2. 在项目根目录查询。Amount 应可赋值，声明类为 `/Script/ProjectOne.InstanceAmountExample`。ClickSounds、TargetWidget 为 false，内部成员和 ReadOnlyAmount 不应出现。AmountStyle 只列 Normal 和 Emphasis。旧索引缺少 assignable 时，重新保存组件或确认重建后再查。
@@ -113,13 +113,13 @@ AutoBlueprint.GenerateFromFile UIBlueprintLayouts/instance_amounts.layout.json
 | INVALID_INSTANCE_VALUE | 数值、枚举、资源引用或字段类型不合法 |
 | INSTANCE_PROPERTY_SKIPPED | 文件已写入，所列不支持的实例差异需手动恢复 |
 
-### 4.3 第三阶段 · Brush 与 FText
+### 第三阶段 · Brush 与 FText
 
 方案 A 补验时，在原生状态、组件 Tint 和描边分别输入 Panel 和未知表名，并保留待导入 PNG。确认报 UNSUPPORTED_COLOR_TABLE、无新包。给已关联和独立蓝图手动设置色表，检查保存成功、拒绝弹窗及日志、原文件逐字节不变或目标不存在。再用含旧引用的源文件删除对应控件后复测。普通按钮及只改 Normal 应可往返。
 
 使用独立的 Win64 副本。记录提交 SHA，备份共享设置、索引、表明细、布局和已有 QA 资产。记录原 SHA-256。下面的新增检查还没有在云端执行 UE 编译或运行。
 
-1. 关闭编辑器，编译 UE 5.3.2 的 ProjectOneEditor Win64 Development，包含新增的示例父类属性。运行第 1 节全部离线回归。以普通 D3D12 启动，逐组运行第 4.1 节命令，补跑以下各组。记录每组通过、失败、跳过和预期警告。
+1. 关闭编辑器，编译 UE 5.3.2 的 ProjectOneEditor Win64 Development，包含新增的示例父类属性。运行第 1 节全部离线回归。以普通 D3D12 启动，逐组运行第二阶段编译和自动化命令，补跑以下各组。记录每组通过、失败、跳过和预期警告。
 
    ```text
    Automation RunTests AutoBlueprint.P2
@@ -129,7 +129,7 @@ AutoBlueprint.GenerateFromFile UIBlueprintLayouts/instance_amounts.layout.json
    ```
 
 2. 在 InstanceProperties 组核对 Preflight、RoundTrip、BrushFields、Appearance、NativeAppearance、BrushColorIdentity。BrushFields 对照反射字段集合，另查本机 SlateBrush.h、SlateColor.h 和 Designer，逐项核对[映射表](WidgetInstanceProperties-Design.md#51-第三阶段字段映射)。Appearance 验证组件编译保存、卸载重载、身份、差异和还原。NativeAppearance 检查 Button 四态和 TextBlock。InstanceResources 组检查材质域、表类型和 Key。原 RoundTrip 仍预期两次跳过 ClickSounds。
-3. 按第 4.2 节准备 WBP_DenomButton。在同目录保存 UI 域材质的实例 MI_Panel、字符串表 ST_UI（Confirm 和 Accept 两个 Key 均设源文“确认”）及 400 × 160 贴图。将组件 AmountBrush 默认尺寸设为 200 × 80，默认资源设为非空贴图，圆角设为 8，AmountTitle 设为普通文本。编译、保存可复用按钮并查询索引，两个字段均应为 assignable。为检查运行时显示，可在测试按钮内加 Image 和另一个 TextBlock，在 PreConstruct 将 AmountBrush 和 AmountTitle 分别赋给它们。原 AmountLabel 仍负责面额。
+3. 按第二阶段三个按钮示例准备 WBP_DenomButton。在同目录保存 UI 域材质的实例 MI_Panel、字符串表 ST_UI（Confirm 和 Accept 两个 Key 均设源文“确认”）及 400 × 160 贴图。将组件 AmountBrush 默认尺寸设为 200 × 80，默认资源设为非空贴图，圆角设为 8，AmountTitle 设为普通文本。编译、保存可复用按钮并查询索引，两个字段均应为 assignable。为检查运行时显示，可在测试按钮内加 Image 和另一个 TextBlock，在 PreConstruct 将 AmountBrush 和 AmountTitle 分别赋给它们。原 AmountLabel 仍负责面额。
 4. 复制 [instance_appearance.layout.json](../Examples/instance_appearance.layout.json) 到项目 UIBlueprintLayouts，确保目标不存在。执行以下命令。生成后重启并检查 Designer、PIE、模板和类默认值。
 
    ```text
@@ -137,13 +137,13 @@ AutoBlueprint.GenerateFromFile UIBlueprintLayouts/instance_amounts.layout.json
    ```
 
 5. Header 为 400 × 80，逐角半径 12、12、4、4，描边宽 2。组件换材质后仍为 200 × 80，描边宽 3，其余沿用组件默认。换用 400 × 160 贴图、清空资源、显式覆盖尺寸分别用新包测试。前两种保持 200 × 80，显式尺寸优先，清空回写保留 null。用 Image、Border、Button 四态逐项切换绘制模式、镜像、平铺、Tint 和描边规则。检查 ListView、TreeView 新背景与旧 background_color 单独往返，两者同时输入拒绝。
-6. 确认关联回写和未关联独立导出均能用新包重新生成。检查同一 MI_Panel 和 ST_UI 在各自文档中只声明一次。只改组件描边宽度时，其他继承的子字段不应固化。将实例题字从 Confirm 改为 Accept，同文也应写出新 Key。检查空字符串、U_ 原文和显式 Shop / ConfirmPurchase / 确认购买。切换中英文，核对源文、表路径和 Key 不变，无旧包命名空间或翻译混入，表资产字节不变。拒绝回写、只读文件、不支持的控件及未保存资源继续按第 4.2 节检查失败保护。
+6. 确认关联回写和未关联独立导出均能用新包重新生成。检查同一 MI_Panel 和 ST_UI 在各自文档中只声明一次。只改组件描边宽度时，其他继承的子字段不应固化。将实例题字从 Confirm 改为 Accept，同文也应写出新 Key。检查空字符串、U_ 原文和显式 Shop / ConfirmPurchase / 确认购买。切换中英文，核对源文、表路径和 Key 不变，无旧包命名空间或翻译混入，表资产字节不变。拒绝回写、只读文件、不支持的控件及未保存资源继续按第二阶段三个按钮示例检查失败保护。
 7. 保留一个合法的待导入 PNG，分别叠加错误的 Surface 材质、错误表类型、未注册表、缺失 Key、混合文本对象、非法颜色或描边字段。逐项检查失败路径及诊断，缺 Key 应为 MISSING_STRING_TABLE_KEY。确认没有创建贴图或蓝图。运行 [P4](P4-Validation.md)、[P7](P7-Validation.md)、[P9](P9-Validation.md) 视觉样例，固定并记录视口、字体、DPI 和 RHI。关闭编辑器后另以 -NullRHI 复跑 P4，核对序列化尺寸，视觉只在正常渲染下验收。若 ImageSize.X 再失败，先保存纹理路径、平台数据、导入尺寸、实际值、预期值和加载时序，再重启复跑，保留首轮记录。
 8. 通过 Content Browser 只移除本轮新建的 `P11_<GUID>` 目录和手工测试资产，删除本轮布局副本，恢复隔离副本的配置和索引备份，核对原文件哈希和 Git 差异。把实际结果记在第 5 节第三阶段表中。
 
-### 4.4 第四阶段 · 复杂属性与类引用
+### 4.1 类型描述及索引
 
-**4.1 待 UE 验收。** 只执行以下专项及下方第 1、2 项。第 3 至 5 项的复杂布局赋值、回写和还原留给后续步骤，不提前判定通过。
+**4.1 待 UE 验收。** 本轮只执行本节和相关历史回归。4.2 至 4.5 分别等授权后再验。
 
 - 在隔离副本编译 ProjectOneEditor，运行第 2 节的自动化及 AutoBlueprint.AssetIndex.SharedTypes。SharedTypes 读取与 Python 相同的 v3 样例，在 Saved 临时目录验证 v2 增量保存、确认升级、冲突保护、间接引用清理和缺失引用。InstanceProperties 核对 ClickSounds 有 element 且 assignable=false。
 - 从仓库根目录运行以下命令，预期展开后可见 Cost.members.Price，默认价 10。追加 --raw 应只见 type_ref，追加 --assignable 应返回空列表，文件字节不变。
@@ -158,9 +158,24 @@ python -X utf8 Plugins/AutoBlueprint/Scripts/Tools/query_asset_index.py --index 
 
 1. **离线与迁移。** C++ 和 Python 各验 v1、v2，使用同一份 v3 文件。验证旧版只读不变、取消升级字节不变、确认重建后只存一份 ProductInfo 和 Money。比较默认展开和 --raw，两组件价格分别为 10 和 20。删除 Money、制造循环、未知字段、重复键、超深或超大输入，检查拒绝、定位和原文件保护。
 2. **增量与清理。** 只改卡片库存，购物车默认值不变。修改共享成员后核对两个组件，无法同步时应提示重建。模拟并发改动，不覆盖他人记录。依次移除所有引用，仍有任一直接或间接引用时不能清掉类型。核对清理预览、取消及确认结果。
-3. **结构体。** 在 C++ 和蓝图结构体分别将 Cost.Price 改为 8.5，保存、卸载、重载并实例化。核对 Currency、Stock 和组件类默认值未改。还原价格后回写应省略该差异。重命名、重编译及含下划线成员须重新解析，旧名和歧义不得误赋值。
-4. **容器与类。** 测试含结构体、资源和枚举的合法组合，比较省略、空数组、重排及重复导出。重复 Map 键、重复 Set 元素、错误元素和非法资源须定位到具体路径。测试原生类和蓝图别名，缺失类、错误父类、禁止的抽象类和循环依赖均不得导入资源或创建目标包。
-5. **还原与保护。** Designer 手改后分别回写、独立导出，换未占用包名再生成并逐字段比较。混合可写和不可表达成员，核对 INSTANCE_PROPERTY_SKIPPED、整个容器跳过及手动恢复提示。显式色表仍整份拒绝。回归前三阶段、AssetIndex、LayoutWriteback 及 [保存后立即退出](AssetIndex-Validation.md)第 4.3 节。恢复配置，只清理本次创建的文件。
+3. **反射和查询。** 普通渲染模式逐组运行 Automation RunTests AutoBlueprint.AssetIndex、Automation RunTests AutoBlueprint.InstanceProperties、Automation RunTests AutoBlueprint.LayoutWriteback。核对 Reflection、ReviewCases 和 SharedTypes 均执行。检查只读、含不支持成员及依赖布局别名的结构体省略 defaults，空数组为 []，非空且元素无法表示时省略 defaults。用临时索引把 Price 改为字符串，普通查询、--raw 和 --name NoMatch 均须非零退出并报出 Cost.Price，文件不变。
+4. **未保存定义。** 建立 WBP_Card → ST_ProductInfo → ST_Money，再让另一个组件直接引用 ST_Money。全部保存并重建，备份索引。改名 ST_Money 的成员但不保存，分别重建和只保存组件。检查原定义及记录未被新名称覆盖，日志包含结构体路径和保存后重建提示。再执行 Save All，等一个正常 Tick，确认未写入混合定义，按提示重建后两个组件均为新名称。
+5. **恢复资产。** 用独占一种结构体的临时组件完成重建，关编辑器后将该测试包移到 Content 之外。重开并等扫描完成，清理时选中缺失记录。在第二次询问是否清理公共类型时把临时包放回原处，再确认。检查重新扫描后不再移除该记录及其类型，资产字节不变。再分别修改配置和临时索引，核对不会按旧预览覆盖。
+6. **退出和回归。** 用上述组件修改价格、编译、保存后立即退出，按 [AssetIndex 第 4.3 节](AssetIndex-Validation.md) 核对确有待写记录、退出码、重开后的价格和公共类型。未测到待写记录时重试。检查 TargetWidget 可见但不可赋值，内部控件及 BindWidget 不收录。布局输入复杂属性须预检失败，手改后回写和独立导出须提示 INSTANCE_PROPERTY_SKIPPED，显式 color_table 仍拒绝整份输出。还原临时配置、索引及测试包。
+
+### 4.2 结构体
+
+在 C++ 和蓝图结构体分别将 Cost.Price 改为 8.5，保存、卸载、重载并实例化。核对 Currency、Stock 和组件类默认值未改。还原价格后回写应省略该差异。重命名、重编译及含下划线成员须重新解析，旧名和歧义不得误赋值。
+### 4.3 容器
+
+测试含结构体、资源和枚举的合法组合，比较省略、空数组、重排及重复导出。重复 Map 键、重复 Set 元素、错误元素和非法资源须定位到具体路径。省略继承，[] 清空，null 拒绝。
+
+### 4.4 类引用
+
+测试原生类和蓝图别名，缺失类、错误父类、禁止的抽象类和循环依赖均不得导入资源或创建目标包。
+### 4.5 综合回归
+
+Designer 手改后分别回写、独立导出，换未占用包名再生成并逐字段比较。混合可写和不可表达成员，核对 INSTANCE_PROPERTY_SKIPPED、整个容器跳过及手动恢复提示。显式色表仍整份拒绝。回归前三阶段、AssetIndex、LayoutWriteback 及 [保存后立即退出](AssetIndex-Validation.md)第 4.3 节。恢复配置，只清理本次创建的文件。
 
 ## 5. 检查记录与本地验收
 
@@ -236,3 +251,17 @@ python -X utf8 Plugins/AutoBlueprint/Scripts/Tools/query_asset_index.py --index 
 - ✅ 复测通过 B4 P9 两页复用同一个 `WBP_Confirm`，Designer 中的文字分别为 `Confirm` 和 `Confirm settlement`。同一次 PIE 的截图依次清楚显示计数 0/0、2/0、2/1，日志核对初始和最终计数。见 [中间计数截图](<../../../Saved/IP3-SchemeA-Visual-QA/Evidence/屏幕截图 2026-12-29 170408.png>) 和 [Followup-Editor.log](../../../Saved/IP3-SchemeA-Visual-QA/Evidence/Followup-Editor.log)。
 - ✅ 复测通过 B5 PIE 实际加载中英文译文。中文显示两处「确认」及「确认购买」，英文分别显示 `Confirm`、`Accept` 和 `Confirm purchase`。见 [中文截图](<../../../Saved/IP3-SchemeA-Visual-QA/Evidence/屏幕截图 2026-12-29 170426.png>) 和 [英文截图](<../../../Saved/IP3-SchemeA-Visual-QA/Evidence/屏幕截图 2026-12-29 170435.png>)。
 - ✅ 复测通过 B5 两份独立导出的 JSON 只有目标包路径不同。两份均保留 `ST_UI` 路径、`TableTitle` 的 `Confirm`、`AmountTitle` 的 `Accept`，以及 `Shop / ConfirmPurchase` 的源文「确认购买」。见 [中文导出](../../../Saved/IP3-SchemeA-Visual-QA/Evidence/Inputs/Followup/ip3_bilingual_zh.layout.json) 和 [英文导出](../../../Saved/IP3-SchemeA-Visual-QA/Evidence/Inputs/Followup/ip3_bilingual_en.layout.json)。
+
+### 第四阶段 · 用户维护
+
+由用户按实际验收填写提交、环境、操作、结果和证据。
+
+#### 4.1 类型描述及索引
+
+#### 4.2 结构体
+
+#### 4.3 容器
+
+#### 4.4 类引用
+
+#### 4.5 综合回归

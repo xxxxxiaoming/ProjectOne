@@ -13,6 +13,8 @@ namespace AutoBlueprint::AssetIndex
 		void Build(const FRecords& Previous, const FRecords& Found);
 	};
 
+	bool PlanIndexCleanup(const FSnapshot& Original, const TSet<FString>& Selected,
+		TFunctionRef<bool(const FString&)> CanRemove, FRecords& Kept, TArray<FString>& Removed, FString& Error);
 	void Rebuild();
 	void Clean();
 }

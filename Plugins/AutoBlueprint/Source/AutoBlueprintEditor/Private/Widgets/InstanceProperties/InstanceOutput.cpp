@@ -217,7 +217,7 @@ namespace AutoBlueprint::InstanceProperties
 
 			const FString Path = Widget.GetName() + TEXT(".instance_properties.") + Field.GetName();
 
-			if (Kind == EKind::Unsupported)
+			if (!CanAssign(Kind))
 			{
 				FString Extended;
 				const FString Type = Field.GetCPPType(&Extended);
