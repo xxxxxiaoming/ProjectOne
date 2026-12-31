@@ -1,5 +1,6 @@
 #include "AssetIndex/IndexTypes.h"
 
+#include "AssetIndex/IndexDefaults.h"
 #include "AutoBlueprintLog.h"
 #include "AutoBlueprintText.h"
 #include "Dom/JsonObject.h"
@@ -26,6 +27,7 @@ namespace AutoBlueprint::AssetIndex
 	struct FIndexReflection
 	{
 		FIndexTypes& Types;
+		FString BrushError;
 		int32 Remaining = 100000;
 
 		bool DescribeProperty(const FProperty& Property, FJsonObject& Field, int32 Depth)
@@ -157,7 +159,7 @@ namespace AutoBlueprint::AssetIndex
 		}
 
 		// Defaults belong to this component, never to its shared type definition.
-		FIndexValue CollectDefaultValue(const FProperty& Property, const void* Address, int32 Depth)
+		FIndexValue CollectDefaultValue(const FProperty& Property, const void* Address, int32 Depth, const FString& Path)
 		{
 			if (Depth > 16 || --Remaining < 0 || Property.ArrayDim != 1)
 			{
@@ -186,7 +188,8 @@ namespace AutoBlueprint::AssetIndex
 						return nullptr;
 					}
 
-					const auto Value = CollectDefaultValue(**It, It->ContainerPtrToValuePtr<void>(Address), Depth + 1);
+					const auto Value = CollectDefaultValue(**It, It->ContainerPtrToValuePtr<void>(Address),
+						Depth + 1, Path + TEXT(".") + It->GetAuthoredName());
 
 					if (!Value)
 					{
@@ -221,7 +224,20 @@ namespace AutoBlueprint::AssetIndex
 
 			if (Kind != EKind::Array && Kind != EKind::Set && Kind != EKind::Map)
 			{
-				return InstanceProperties::IndexDefault(Property, Address);
+				const auto Value = InstanceProperties::IndexDefault(Property, Address);
+
+				if (Value && Kind == EKind::Brush)
+				{
+					FString Detail;
+
+					if (!ValidateIndexBrush(Value, Detail))
+					{
+						BrushError = Path + Detail;
+						return nullptr;
+					}
+				}
+
+				return Value;
 			}
 
 			TArray<FIndexValue> Values;
@@ -234,7 +250,8 @@ namespace AutoBlueprint::AssetIndex
 
 				for (int32 I = 0; I < Items.Num(); ++I)
 				{
-					if (auto Item = CollectDefaultValue(*Array->Inner, Items.GetRawPtr(I), Depth + 1))
+					if (auto Item = CollectDefaultValue(*Array->Inner, Items.GetRawPtr(I),
+						Depth + 1, FString::Printf(TEXT("%s[%d]"), *Path, I)))
 					{
 						Values.Add(Item);
 					}
@@ -273,7 +290,8 @@ namespace AutoBlueprint::AssetIndex
 				{
 					if (Items.IsValidIndex(I))
 					{
-						auto Item = CollectDefaultValue(*Set->ElementProp, Items.GetElementPtr(I), Depth + 1);
+						auto Item = CollectDefaultValue(*Set->ElementProp, Items.GetElementPtr(I),
+							Depth + 1, FString::Printf(TEXT("%s[%d]"), *Path, I));
 
 						if (!Item || !Insert(Item, Item))
 						{
@@ -295,8 +313,10 @@ namespace AutoBlueprint::AssetIndex
 						continue;
 					}
 
-					auto Key = CollectDefaultValue(*Map->KeyProp, Items.GetKeyPtr(I), Depth + 1);
-					auto Value = CollectDefaultValue(*Map->ValueProp, Items.GetValuePtr(I), Depth + 1);
+					auto Key = CollectDefaultValue(*Map->KeyProp, Items.GetKeyPtr(I),
+						Depth + 1, FString::Printf(TEXT("%s[%d].key"), *Path, I));
+					auto Value = CollectDefaultValue(*Map->ValueProp, Items.GetValuePtr(I),
+						Depth + 1, FString::Printf(TEXT("%s[%d].value"), *Path, I));
 					auto Pair = MakeShared<FJsonObject>();
 
 					if (!Key || !Value)
@@ -324,9 +344,10 @@ namespace AutoBlueprint::AssetIndex
 		}
 	};
 
-	bool DescribeIndexField(const FProperty& Property, const void* Value, FJsonObject& Field, FIndexTypes& Types)
+	bool DescribeIndexField(const FProperty& Property, const void* Value, FJsonObject& Field, FIndexTypes& Types,
+		const FString& AssetPath)
 	{
-		FIndexReflection Reflection{ Types };
+		FIndexReflection Reflection{ Types, {} };
 
 		if (!Reflection.DescribeProperty(Property, Field, 1))
 		{
@@ -335,9 +356,15 @@ namespace AutoBlueprint::AssetIndex
 
 		if (Field.HasField(TEXT("kind")))
 		{
-			if (auto Defaults = Reflection.CollectDefaultValue(Property, Value, 1))
+			if (auto Defaults = Reflection.CollectDefaultValue(Property, Value, 1, Property.GetName()))
 			{
 				Field.SetField(TEXT("defaults"), Defaults);
+			}
+			else if (!Reflection.BrushError.IsEmpty())
+			{
+				// Stop at the first invalid element and warn once for this top-level property.
+				UE_LOG(LogAutoBlueprint, Warning, TEXT("%s %s. %s %s.defaults"),
+					*AssetPath, *Reflection.BrushError, Ui(TEXT("Omitted"), TEXT("已省略")), *Property.GetName());
 			}
 		}
 

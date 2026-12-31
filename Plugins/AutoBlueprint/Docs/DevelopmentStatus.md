@@ -4,6 +4,8 @@
 
 4.1 Review 已调整类型识别和赋值检查，补充默认值校验、未保存结构体保护、清理确认后的复查及反射测试。基于 2f329df，待本地验证 Save All、清理期间恢复资产、立即退出及历史功能。尚未进入 4.2。
 
+4.1 补充修复基于 89f1000。越界 Brush 不再进入待写索引，磁盘读取仍严格校验。新增 BrushDefaults、ReviewCases 磁盘保护及 P4 资源别名断言，待 UE 5.3.2 本地编译和验证。
+
 ## 1. 分支与版本
 
 - 仓库 `xxxxxiaoming/ProjectOne`。集成分支 `feature_auto_blueprint_plugin`，当前功能开发分支 `feature_auto_blueprint_widget_instance_properties`。不要把工作区目录名当成分支名。

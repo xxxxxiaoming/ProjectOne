@@ -194,7 +194,8 @@ namespace AutoBlueprint::AssetIndex
 		return Count == Props.Values.Num();
 	}
 
-	static TSharedPtr<FJsonObject> CollectExposedProperties(UUserWidget& Defaults, FIndexTypes& Types)
+	static TSharedPtr<FJsonObject> CollectExposedProperties(UUserWidget& Defaults, FIndexTypes& Types,
+		const FString& AssetPath)
 	{
 		const auto Fields = MakeShared<FJsonObject>();
 
@@ -225,7 +226,7 @@ namespace AutoBlueprint::AssetIndex
 				Field->SetStringField(TEXT("default_value"), Value);
 			}
 
-			if (!DescribeIndexField(Property, Property.ContainerPtrToValuePtr<void>(&Defaults), *Field, Types))
+			if (!DescribeIndexField(Property, Property.ContainerPtrToValuePtr<void>(&Defaults), *Field, Types, AssetPath))
 			{
 				return nullptr;
 			}
@@ -305,7 +306,7 @@ namespace AutoBlueprint::AssetIndex
 
 			Slots.Sort(); // Keep the index from reporting changes when only the slot enumeration order changes.
 			SetStrings(*Props, TEXT("named_slots"), Slots);
-			const auto Fields = CollectExposedProperties(*Defaults, Record.Types);
+			const auto Fields = CollectExposedProperties(*Defaults, Record.Types, Blueprint.GetPathName());
 
 			if (!Fields)
 			{

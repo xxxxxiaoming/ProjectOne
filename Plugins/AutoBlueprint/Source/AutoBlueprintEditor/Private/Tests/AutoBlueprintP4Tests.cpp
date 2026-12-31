@@ -4,6 +4,8 @@
 
 #include "AssetIndex/AutoBlueprintIndexSettings.h"
 #include "AssetIndex/TextureIndex.h"
+#include "AssetIndex/IndexTypes.h"
+#include "Tests/IndexReviewTypes.h"
 #include "Assets/CreateOnlyAssetWriter.h"
 #include "AutoBlueprintEditorContext.h"
 #include "AutoBlueprintLibrary.h"
@@ -443,6 +445,17 @@ bool FAutoBlueprintP4PersistenceTest::RunTest(const FString& Parameters)
 	UImage* Photo = CastChecked<UImage>(Reloaded->WidgetTree->FindWidget(TEXT("IMG_Photo")));
 	UButton* Button = CastChecked<UButton>(Reloaded->WidgetTree->FindWidget(TEXT("BTN_Confirm")));
 	const FSlateBrush OriginalBrush = Photo->GetBrush();
+
+	// The saved texture needs a layout alias. The index must not publish it as a literal default.
+	const FProperty* Styles = FindFProperty<FProperty>(UIndexReviewWidget::StaticClass(), TEXT("ButtonStyles"));
+	const TArray<FSlateBrush> WithTexture = { OriginalBrush };
+	AutoBlueprint::AssetIndex::FIndexTypes Types;
+	FJsonObject Field;
+
+	TestTrue(TEXT("Omit brush defaults requiring layout aliases"), OriginalBrush.GetResourceObject() && Styles
+		&& AutoBlueprint::AssetIndex::DescribeIndexField(*Styles, &WithTexture, Field, Types, Reloaded->GetPathName())
+		&& Field.HasField(TEXT("element")) && !Field.HasField(TEXT("defaults")));
+
 	FString Candidate;
 
 	Photo->SetBrush(Button->GetStyle().Normal);

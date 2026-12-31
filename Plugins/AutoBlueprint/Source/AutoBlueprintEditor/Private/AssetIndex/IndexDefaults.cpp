@@ -97,7 +97,7 @@ namespace AutoBlueprint::AssetIndex
 			return Vector(Value, 4, 0, 1) || Choice(Value, { TEXT("Foreground"), TEXT("SubduedForeground"), TEXT("UseStyle") });
 		}
 
-		static bool Brush(const FValue& Value, bool bOutline = false)
+		static bool Brush(const FValue& Value, FString& Detail, bool bOutline = false)
 		{
 			if (Value->Type != EJson::Object || Value->AsObject()->Values.IsEmpty())
 			{
@@ -120,11 +120,20 @@ namespace AutoBlueprint::AssetIndex
 						continue;
 					}
 				}
+				else if (Name == TEXT("outline_settings"))
+				{
+					if (!Brush(Part, Detail, true))
+					{
+						Detail = TEXT(".outline_settings") + Detail;
+						return false;
+					}
+
+					continue;
+				}
 				else if ((Name == TEXT("resource") && Part->Type == EJson::Null)
 					|| (Name == TEXT("image_size") && Vector(Part, 2, 0, MAX_flt))
 					|| (Name == TEXT("margin") && Vector(Part, 4, 0, 1))
 					|| (Name == TEXT("tint") && SlateColor(Part))
-					|| (Name == TEXT("outline_settings") && Brush(Part, true))
 					|| (Name == TEXT("draw_as") && Choice(Part, { TEXT("NoDrawType"), TEXT("Image"), TEXT("Box"), TEXT("Border"), TEXT("RoundedBox") }))
 					|| (Name == TEXT("tiling") && Choice(Part, { TEXT("NoTile"), TEXT("Horizontal"), TEXT("Vertical"), TEXT("Both") }))
 					|| (Name == TEXT("mirroring") && Choice(Part, { TEXT("NoMirror"), TEXT("Horizontal"), TEXT("Vertical"), TEXT("Both") })))
@@ -132,6 +141,28 @@ namespace AutoBlueprint::AssetIndex
 					continue;
 				}
 
+				const TCHAR* Reason = Ui(TEXT("Invalid Brush field"), TEXT("Brush 字段无效"));
+
+				if (!bOutline && Name == TEXT("margin"))
+				{
+					Reason = Ui(TEXT("Expected four margins between 0 and 1"), TEXT("四个边距均须在 0 到 1 之间"));
+				}
+				else if ((!bOutline && Name == TEXT("image_size"))
+					|| (bOutline && (Name == TEXT("width") || Name == TEXT("corner_radii"))))
+				{
+					Reason = Ui(TEXT("Expected non-negative finite values"), TEXT("数值必须有限且不小于 0"));
+				}
+
+				// Never serialize an arbitrary malformed subtree just to format an error.
+				Detail = TEXT(".") + Name;
+
+				if (Part->Type == EJson::Number || Vector(Part, 2, -MAX_flt, MAX_flt)
+					|| Vector(Part, 4, -MAX_flt, MAX_flt))
+				{
+					Detail += TEXT(" = ") + Json(Part);
+				}
+
+				Detail += FString(TEXT(" - ")) + Reason;
 				return false;
 			}
 
@@ -254,11 +285,6 @@ namespace AutoBlueprint::AssetIndex
 					&& !Text->GetStringField(TEXT("key")).IsEmpty();
 			}
 
-			if (Type == TEXT("FSlateBrush"))
-			{
-				return Brush(Value);
-			}
-
 			if (Type == TEXT("FColor"))
 			{
 				return Vector(Value, 4, 0, 255, true);
@@ -281,6 +307,12 @@ namespace AutoBlueprint::AssetIndex
 		{
 			return LexToString(Value.Len()) + TEXT(":") + Value;
 		}
+	}
+
+	bool ValidateIndexBrush(const TSharedPtr<FJsonValue>& Value, FString& Detail)
+	{
+		Detail.Reset();
+		return IndexValues::Brush(Value, Detail);
 	}
 
 	bool FIndexDefaults::Fail(const FString& Path, const FString& Expected)
@@ -333,7 +365,16 @@ namespace AutoBlueprint::AssetIndex
 
 		if (!Field.TryGetStringField(TEXT("kind"), Kind))
 		{
-			if (!IndexValues::Scalar(Field, Value, Identity))
+			if (Type.TrimStartAndEnd() == TEXT("FSlateBrush"))
+			{
+				FString Detail;
+
+				if (!ValidateIndexBrush(Value, Detail))
+				{
+					return Fail(Path + Detail, Type);
+				}
+			}
+			else if (!IndexValues::Scalar(Field, Value, Identity))
 			{
 				return Fail(Path, Type);
 			}

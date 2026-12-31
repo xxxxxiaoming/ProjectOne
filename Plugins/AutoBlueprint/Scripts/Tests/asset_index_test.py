@@ -82,6 +82,8 @@ class QueryTests(unittest.TestCase):
                 for args in ((), ("--raw",), ("--name", "NoMatch")):
                     error = self.invoke(*args, success=False)
                     self.assertIn("Probe", error)
+                    if case["name"].startswith("Brush "):
+                        self.assertIn("WBP_Card.Probe.defaults[0]", error)
                     if case["name"] == "Price string":
                         self.assertIn("Probe.defaults.Cost.Price", error)
 

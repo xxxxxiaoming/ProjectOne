@@ -190,6 +190,8 @@ Image、Border 使用 brush，Button 使用 style 下的 normal、hovered、pres
 
 第四阶段采用 [AssetIndex v3 公共类型定义](AssetIndex-v3.md)，兼容读取 v1、v2。4.1 只收录描述和可表达的默认值。以下布局输入及还原能力按 4.2 至 4.4 分步实现。索引按完整类型路径共享结构，组件分别记录默认值。布局继续使用可读成员名，插件在内存中解析真实反射名称，布局版本不变。
 
+索引采集在 CollectDefaultValue 中检查已编码的 Brush，和读取索引共用 ValidateIndexBrush。成员或元素无法表达时，逐层放弃所属顶层属性的默认值，其他属性及同批资产继续登记。不会修改组件值、截断数值或移除个别元素。布局生成、回写及独立导出的 Brush 处理保持第三阶段规则，仍禁止 color_table。
+
 4.1 按类型收录 Struct、Array、Set、Map、Class，均不开放布局赋值。成员已有赋值能力时也不得跳过父属性的限制。预检检查 CanAssign，回写及独立导出对有差异但不能赋值的属性保留 INSTANCE_PROPERTY_SKIPPED 提示。
 
 - C++ 和蓝图结构体按真实反射字段递归验证。蓝图成员需要验证内部名与可读名映射。索引附可赋值成员及元素类型，拒绝字段名歧义。

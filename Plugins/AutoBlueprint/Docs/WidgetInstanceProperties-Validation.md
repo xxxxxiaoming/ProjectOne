@@ -163,6 +163,9 @@ python -X utf8 Plugins/AutoBlueprint/Scripts/Tools/query_asset_index.py --index 
 5. **恢复资产。** 用独占一种结构体的临时组件完成重建，关编辑器后将该测试包移到 Content 之外。重开并等扫描完成，清理时选中缺失记录。在第二次询问是否清理公共类型时把临时包放回原处，再确认。检查重新扫描后不再移除该记录及其类型，资产字节不变。再分别修改配置和临时索引，核对不会按旧预览覆盖。
 6. **退出和回归。** 用上述组件修改价格、编译、保存后立即退出，按 [AssetIndex 第 4.3 节](AssetIndex-Validation.md) 核对确有待写记录、退出码、重开后的价格和公共类型。未测到待写记录时重试。检查 TargetWidget 可见但不可赋值，内部控件及 BindWidget 不收录。布局输入复杂属性须预检失败，手改后回写和独立导出须提示 INSTANCE_PROPERTY_SKIPPED，显式 color_table 仍拒绝整份输出。还原临时配置、索引及测试包。
 
+7. **Brush 默认值和批量写入。** 在隔离副本运行 `Automation RunTests AutoBlueprint.AssetIndex.BrushDefaults`。检查合法数组保留元素，实际为空的数组写 []。分别输入左边距 2、宽度为负的图片、负描边宽度、负圆角半径。检查数组混合合法和非法元素、结构体成员、Map 值及结构体数组均省略整个顶层 defaults，原值不变。日志应显示 WBP_Card 路径、ButtonStyles[1].margin 等位置、值和原因，每次采集同一属性只报首个越界项。检查临时文件合并写入后能重新读取，ButtonStyles 保留 element 及赋值标记，StylesById 的合法值仍在，另一组件的 Stock 已更新为 37。
+8. **损坏文件和历史回归。** 运行 `Automation RunTests AutoBlueprint.AssetIndex.ReviewCases` 和第 1 节的 asset_index_test.py。非法 Brush 写入临时索引后，C++ 读取和合并应失败，三种 Python 查询均应拒绝，诊断含组件及 Probe.defaults[0]，文件字节不变。以 D3D12 运行 `Automation RunTests AutoBlueprint.P4.SaveReloadAndLua`，确认引用已保存贴图的 Brush 数组保留描述、静默省略默认值。复查色表拒绝、第三阶段合法 Brush 生成及两种导出和第 6 项退出流程。
+
 ### 4.2 结构体
 
 在 C++ 和蓝图结构体分别将 Cost.Price 改为 8.5，保存、卸载、重载并实例化。核对 Currency、Stock 和组件类默认值未改。还原价格后回写应省略该差异。重命名、重编译及含下划线成员须重新解析，旧名和歧义不得误赋值。

@@ -138,6 +138,8 @@
 
 ProductInfo 与 Cost 都是结构体，4.1 的 assignable 均为 false，Price、Currency 和 Stock 为 true。KindOf 识别出的特殊结构体仍按原格式处理。其他结构体只在项目定义且有成员、每个成员都可表达时记录完整默认值。只读、隐藏、资源别名或无法表示的嵌套值会使整个顶层 defaults 省略。空容器记录为 []，非空容器不能用空对象替代丢失的值。
 
+采集嵌套的 FSlateBrush 时，先复用布局编码，再用索引读取时的同一套 Brush 规则检查结果。margin 各分量须在 0 到 1 之间，image_size、outline_settings.width 和 corner_radii 不能为负。某个元素越界时，保留类型描述，省略整个顶层属性的 defaults。每次采集该属性只警告首个越界位置，正常的资源别名省略不报警。已有文件包含非法默认值时，读取及合并仍须失败，不能用省略规则修复磁盘数据。
+
 校验器按描述递归检查成员、枚举名、数值范围、十进制字符串 int64、颜色、Brush 和 FText。Map 每项恰有 key 和 value，Map 键和 Set 元素不能重复。默认值从深度 1 开始，最多 16 层，整份索引最多访问 100000 个值，紧凑 JSON 的 UTF-8 合计上限为 16 MiB。错误位置例如 WBP_Card.ProductInfo.defaults.Cost.Price。两端都使用 [Review 样例](../Scripts/Tests/Fixtures/IndexReview.json)。
 
 容器的 C++ 模板参数须与子描述一致，允许 UE 在逗号和模板括号旁输出空格。禁止容器直接包含容器，允许经结构体间接包含。TSubclassOf 的参数须匹配 base_class 的类名及 UE 前缀，allow_abstract 必须是布尔值。4.1 只采集可独立表达的原生类路径。离线检查路径格式和索引内的数据，无法确认类是否存在、是否继承指定基类或是否抽象，也无法执行项目自定义的相等或哈希逻辑。采集时由 UE 核对实际类。

@@ -45,6 +45,15 @@ struct FIndexReviewMixed
 	FDateTime Unsupported = FDateTime(0);
 };
 
+USTRUCT()
+struct FIndexReviewStyle
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category="Index")
+	FSlateBrush Brush;
+};
+
 UCLASS(Abstract)
 class UIndexReviewWidget : public UUserWidget
 {
@@ -83,6 +92,18 @@ public:
 
 	UPROPERTY(EditAnywhere, Category="Index")
 	FSlateBrush TestBrush;
+
+	UPROPERTY(EditAnywhere, Category="Index")
+	TArray<FSlateBrush> ButtonStyles;
+
+	UPROPERTY(EditAnywhere, Category="Index")
+	FIndexReviewStyle StyleForTest;
+
+	UPROPERTY(EditAnywhere, Category="Index")
+	TMap<int32, FSlateBrush> StylesById;
+
+	UPROPERTY(EditAnywhere, Category="Index")
+	TArray<FIndexReviewStyle> StyleRows;
 
 	UPROPERTY(EditAnywhere, Category="Index")
 	FText TestText;

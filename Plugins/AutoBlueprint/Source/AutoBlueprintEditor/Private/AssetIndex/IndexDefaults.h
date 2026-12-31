@@ -4,6 +4,7 @@
 
 namespace AutoBlueprint::AssetIndex
 {
+	bool ValidateIndexBrush(const TSharedPtr<FJsonValue>& Value, FString& Detail);
 	bool IsIndexAssetType(const FString& Type);
 
 	// Construct once per index. Do not reset the budget for each asset.
